@@ -1,0 +1,851 @@
+% PACKAGES REQUIS DANS LE PREAMBULE :
+% \usepackage[utf8]{inputenc}
+% \usepackage[T1]{fontenc}
+% \usepackage{lmodern}
+% \usepackage{tikz}
+% \usepackage{tcolorbox}  %% avec [most] ou [skins]
+% \usepackage{booktabs}
+% \usepackage{multirow}
+% \usepackage{enumitem}
+% \usepackage{minitoc}
+% \tcbuselibrary{skins,breakable}
+%
+% ==============================================================
+% CHAPITRE : Sécurité IA — Architecture Master AI + Expert Agents
+%            Projet SecureRAG Hub
+% Version   : 2.0 — Amélioré
+% Niveau    : Mémoire de Master / PFE
+% Langue    : Français académique très soutenu
+% ==============================================================
+
+\chapter{Architecture de sécurité IA : Master AI et Expert Agents dans SecureRAG Hub}
+
+\minitoc
+
+% ==============================================================
+\section{Introduction et positionnement}
+% ==============================================================
+
+\subsection{Le défi opérationnel des SOC modernes}
+
+Un Security Operations Center de taille intermédiaire reçoit entre dix mille et cent cinquante mille événements de sécurité par jour. L'essentiel de ce volume est composé de faux positifs : des alertes déclenchées par des comportements légitimes que les règles de détection interprètent à tort comme suspects. L'analyste doit cependant examiner chaque alerte avec suffisamment d'attention pour ne pas laisser passer les quelques vrais incidents dissimulés dans cette masse. Cette tension entre volume et vigilance engendre une fatigue cognitive documentée, avec pour conséquence directe une augmentation des risques de manquement sur les incidents les plus critiques.
+
+L'intégration de modèles d'intelligence artificielle dans les pipelines SOC a apporté une accélération réelle du triage de premier niveau. Toutefois, les architectures déployées reposent presque systématiquement sur un paradigme mono-modèle : un seul modèle reçoit l'alerte, produit un verdict, et ce verdict est transmis à l'analyste sans mécanisme interne de remise en question. Or, un modèle unique présente deux faiblesses structurelles qui le rendent inadapté aux environnements à fort enjeu. La première est l'absence d'auto-vérification : le modèle ne peut pas détecter ses propres erreurs depuis l'intérieur de son raisonnement. La seconde est la sur-confiance calibratoire : des études répétées ont montré que les réseaux de neurones profonds tendent à produire des probabilités de sortie systématiquement trop élevées, donnant l'illusion d'une certitude qui ne reflète pas la fiabilité réelle de la prédiction~\cite{guo2017calibration}.
+
+\subsection{La réponse de SecureRAG Hub}
+
+SecureRAG Hub répond à ces deux faiblesses par une architecture de délibération collective. Plutôt qu'un verdict unique rendu par un modèle isolé, la plateforme organise un conseil de plusieurs agents spécialisés --- les \textbf{Expert Agents} --- qui examinent la même requête depuis des angles complémentaires, confrontent leurs analyses, et convergent vers une décision collective dont chaque étape est tracée et explicable.
+
+Ce paradigme s'inspire d'une pratique bien établie dans les domaines à fort risque décisionnel : les équipes médicales tiennent des réunions de concertation pluridisciplinaire avant de statuer sur les cas complexes ; les tribunaux organisent la confrontation des experts contradictoires ; les comités d'investissement exigent la délibération avant d'engager des ressources significatives. Le fait que des disciplines sans lien entre elles aient convergé vers le même modèle organisationnel n'est pas une coïncidence : la délibération collective est une réponse éprouvée au problème de la décision sous incertitude, indépendamment du domaine qui l'adopte.
+
+Un agent coordinateur --- le \textbf{Master AI} --- assume le rôle de chef d'orchestre : il analyse la requête entrante, détermine les experts à convoquer, distribue les tâches, collecte les analyses, gère d'éventuels cycles de révision, calcule le consensus pondéré, et pilote la production du rapport final. Ce rapport --- le \textbf{Decision Journal} --- expose le raisonnement complet du système à l'analyste SOC, qui conserve en permanence la capacité de valider, contester ou escalader la décision.
+
+% ==============================================================
+\section{Architecture générale}
+% ==============================================================
+
+\subsection{Organisation en couches}
+
+L'architecture du système Master AI + Expert Agents s'organise en cinq couches fonctionnelles superposées, chacune avec des responsabilités clairement délimitées.
+
+\begin{description}
+    \item[Couche 1 — Interface utilisateur.] Point d'entrée des requêtes SOC. Reçoit les artefacts (emails, IOC, logs, CVE) et retourne les rapports finaux.
+    \item[Couche 2 — Master AI.] Agent coordinateur. Classifie, planifie, distribue, collecte, arbitre et décide.
+    \item[Couche 3 — Expert Agents.] Ensemble des agents spécialisés. S'exécutent en parallèle sur instruction du Master AI.
+    \item[Couche 4 — Moteurs de fusion.] Evidence Fusion Engine et Consensus Engine. Agrègent et pondèrent les analyses individuelles.
+    \item[Couche 5 — Explicabilité et audit.] Génère le Decision Journal, signe les traces d'audit, alimente le Model Registry.
+\end{description}
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    layer/.style={draw, rounded corners=6pt, align=center, text width=13cm,
+                  minimum height=1.1cm},
+    l1/.style={layer, fill=gray!12},
+    l2/.style={layer, fill=blue!12},
+    l3/.style={layer, fill=orange!10},
+    l4/.style={layer, fill=green!10},
+    l5/.style={layer, fill=purple!8},
+    arrow/.style={-Latex, thick, gray},
+    label/.style={font=\scriptsize\itshape, gray}
+]
+
+\node[l1] (L1) at (0, 0)
+    {\textbf{Couche 1 — Interface SOC}\\
+     Soumission des requêtes \textbullet{} Réception des rapports};
+
+\node[l2] (L2) at (0, -1.6)
+    {\textbf{Couche 2 — Master AI (Orchestrateur)}\\
+     Classification \textbullet{} Planification \textbullet{} Sélection \textbullet{} Arbitrage \textbullet{} Décision finale};
+
+\node[l3] (L3) at (0, -3.2)
+    {\textbf{Couche 3 — Expert Agents (exécution parallèle)}\\
+     Email Expert \textbullet{} Threat Intel \textbullet{} MITRE \textbullet{} Malware \textbullet{} IOC \textbullet{} Sigma \textbullet{} SOC \textbullet{} IR \textbullet{} Cloud \textbullet{} DevSecOps \textbullet{} Kubernetes};
+
+\node[l4] (L4) at (0, -4.8)
+    {\textbf{Couche 4 — Moteurs de fusion}\\
+     Evidence Fusion Engine \textbullet{} Consensus Engine pondéré \textbullet{} Détection des contradictions};
+
+\node[l5] (L5) at (0, -6.4)
+    {\textbf{Couche 5 — Explicabilité et gouvernance}\\
+     Decision Journal \textbullet{} Audit Trail \textbullet{} Signature SHA-256 \textbullet{} Model Registry};
+
+\draw[arrow] (L1) -- (L2) node[label, midway, right=3pt]{requête};
+\draw[arrow] (L2) -- (L3) node[label, midway, right=3pt]{missions};
+\draw[arrow] (L3) -- (L4) node[label, midway, right=3pt]{analyses};
+\draw[arrow] (L4) -- (L5) node[label, midway, right=3pt]{consensus};
+\draw[arrow] (L5.east) -- ++(0.6,0) |- (L1.east)
+    node[label, pos=0.25, right=3pt]{rapport};
+
+\end{tikzpicture}
+\caption{Organisation en cinq couches fonctionnelles du système Master AI + Expert Agents.}
+\label{fig:couches}
+\end{figure}
+
+\subsection{Diagramme d'architecture détaillé}
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    user/.style={draw, fill=gray!15, rounded corners=5pt, align=center,
+                 minimum width=4.5cm, minimum height=0.9cm, font=\small\bfseries},
+    master/.style={draw, fill=blue!15, rounded corners=5pt, align=center,
+                   minimum width=4.5cm, minimum height=1.0cm, font=\small\bfseries},
+    expert/.style={draw, fill=orange!12, rounded corners=4pt, align=center,
+                   minimum width=2.85cm, minimum height=0.85cm, font=\scriptsize},
+    engine/.style={draw, fill=green!12, rounded corners=5pt, align=center,
+                   minimum width=5.2cm, minimum height=0.9cm, font=\small},
+    output/.style={draw, fill=purple!8, rounded corners=5pt, align=center,
+                   minimum width=5.2cm, minimum height=0.9cm, font=\small},
+    rag/.style={draw, fill=teal!10, rounded corners=4pt, align=center,
+                minimum width=2.6cm, minimum height=0.85cm, font=\scriptsize},
+    arrow/.style={-Latex, thick},
+    ragarrow/.style={-Latex, thick, teal, dashed}
+]
+
+%% ---- Ligne 0 : Utilisateur ----
+\node[user] (USR) at (0, 0) {Utilisateur / SOC Analyst};
+
+%% ---- Ligne 1 : Master AI ----
+\node[master] (MAI) at (0, -1.9) {Master AI\\(Orchestrateur)};
+
+%% ---- Ligne 2 : Expert Agents (2 rangées de 4 + colonne RAG) ----
+\node[expert] (E1)  at (-6.0, -3.8) {Email\\Expert};
+\node[expert] (E2)  at (-2.9, -3.8) {Threat Intel\\Expert};
+\node[expert] (E3)  at ( 0.0, -3.8) {MITRE\\Expert};
+\node[expert] (E4)  at ( 2.9, -3.8) {Malware\\Expert};
+\node[expert] (E5)  at (-6.0, -5.3) {IOC\\Expert};
+\node[expert] (E6)  at (-2.9, -5.3) {Sigma\\Expert};
+\node[expert] (E7)  at ( 0.0, -5.3) {SOC Analyst\\Expert};
+\node[expert] (E8)  at ( 2.9, -5.3) {IR Expert};
+
+%% ---- RAG (à droite) ----
+\node[rag] (RAG1) at (6.2, -3.8) {Security\\RAG Engine};
+\node[rag] (RAG2) at (6.2, -5.3) {MITRE \textbullet{} CVE\\Sigma \textbullet{} CTI};
+
+%% ---- Ligne 3 : Evidence Fusion ----
+\node[engine] (EFE) at (-1.5, -7.0) {Evidence Fusion Engine};
+\node[engine] (CON) at ( 3.5, -7.0) {Consensus Engine};
+
+%% ---- Ligne 4 : Rapport ----
+\node[output] (DJ)  at ( 0.0, -8.7) {Decision Journal \textbullet{} Audit Trail};
+
+%% Flèches utilisateur ↔ master
+\draw[arrow] (USR) -- (MAI) node[midway, right, font=\scriptsize]{requête};
+
+%% Flèches master → experts
+\foreach \E in {E1,E2,E3,E4,E5,E6,E7,E8}{
+    \draw[arrow] (MAI) -- (\E);
+}
+
+%% Flèches master ↔ RAG
+\draw[ragarrow] (MAI.east) -- (RAG1.north west)
+    node[midway, above, font=\scriptsize, teal]{enrichissement};
+\draw[ragarrow] (RAG2.south west) -- (MAI.east |- E5)
+    node[midway, below, font=\scriptsize, teal]{contexte};
+
+%% Flèches experts → Fusion
+\foreach \E in {E1,E2,E3,E4,E5,E6,E7,E8}{
+    \draw[arrow] (\E) -- (EFE);
+}
+
+%% Fusion → Consensus → Journal
+\draw[arrow] (EFE) -- (CON) node[midway, above, font=\scriptsize]{analyses fusionnées};
+\draw[arrow] (EFE) -- (DJ);
+\draw[arrow] (CON) -- (DJ);
+
+%% Rapport → Utilisateur
+\draw[arrow] (DJ.north) -- ++(0, 0.5) -- ++(7.5, 0) -- ++(0, 8.7) -- (USR.east)
+    node[midway, right, font=\scriptsize]{rapport final};
+
+\end{tikzpicture}
+\caption{Architecture détaillée du système Master AI + Expert Agents, avec Security RAG Engine et moteurs de fusion.}
+\label{fig:architecture_detaillee}
+\end{figure}
+
+\subsection{Catalogue des Expert Agents}
+
+Onze Expert Agents composent la flotte disponible dans SecureRAG Hub. Tous ne sont pas activés pour chaque requête --- la sélection est dynamique, pilotée par le Master AI sur la base du type d'incident traité et des performances historiques de chaque agent sur ce type de tâche. Le tableau~\ref{tab:experts} présente chaque agent avec son domaine de spécialité, ses compétences principales et les bases documentaires qu'il exploite prioritairement.
+
+\begin{table}[h!]
+\centering
+\caption{Catalogue complet des Expert Agents de SecureRAG Hub}
+\label{tab:experts}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{p{3.0cm} p{2.8cm} p{4.0cm} p{3.2cm}}
+\toprule
+\textbf{Expert Agent} & \textbf{Domaine} & \textbf{Compétences principales} & \textbf{Bases RAG prioritaires} \\
+\midrule
+Email Expert & Phishing, ingénierie sociale & Analyse sémantique du corps, en-têtes SMTP, URLs, pièces jointes & Sigma, CTI, campagnes \\
+Threat Intelligence Expert & CTI, acteurs, campagnes & Corrélation IOC, identification d'acteurs, géolocalisation & MISP, CTI feeds, AlienVault \\
+MITRE Expert & ATT\&CK, TTPs & Mapping des tactiques et techniques, identification de la kill chain & MITRE ATT\&CK complet \\
+Malware Expert & Analyse comportementale & Identification de familles, IoC comportementaux, sandbox & Malware Bazaar, VirusTotal \\
+IOC Expert & Hachages, IPs, domaines & Enrichissement et vérification multi-sources des indicateurs & VirusTotal, Shodan, WHOIS \\
+Sigma Expert & Règles de détection & Évaluation des règles SIEM applicables, réduction faux positifs & Base Sigma Rules \\
+SOC Analyst Expert & Alertes SIEM, triage & Analyse contextuelle, corrélation temporelle des événements & Runbooks, SIEM logs \\
+Incident Response Expert & Réponse à incident & Sélection du runbook, plan de containment, remédiation & Runbooks IR, NIST SP 800-61 \\
+Cloud Security Expert & AWS, Azure, GCP & Détection de misconfigurations, IAM, exposition réseau & CIS Benchmarks, CSPM \\
+DevSecOps Expert & Pipeline, SBOM, code & Vulnérabilités de la chaîne logicielle, dépendances & NVD/CVE, SBOM, SLSA \\
+Kubernetes Expert & Runtime, RBAC, réseau & Sécurité des pods, network policies, Falco rules & CIS K8s Benchmark, Falco \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================
+\section{Le Master AI : rôle, responsabilités et mécanismes}
+% ==============================================================
+
+\subsection{Positionnement fonctionnel}
+
+Le Master AI occupe la position centrale de l'architecture. Il ne produit pas lui-même une analyse de sécurité --- il organise le travail des agents qui l'entourent, arbitre leurs divergences et synthétise leurs contributions. En ce sens, son rôle est davantage celui d'un chef d'orchestre que celui d'un soliste : sa valeur réside dans la qualité de la coordination qu'il exerce sur un ensemble d'agents, et non dans la puissance de son raisonnement propre.
+
+Cette conception découle d'un choix délibéré. Concentrer l'intelligence dans un seul composant crée un point de défaillance unique : si le modèle central se trompe, l'ensemble du système se trompe. En distribuant l'intelligence sur plusieurs agents spécialisés et en réservant au Master AI la fonction de coordination, on obtient un système dont la robustesse augmente avec le nombre d'agents, plutôt que de dépendre de la fiabilité d'un composant unique.
+
+\subsection{Cycle de responsabilités}
+
+Le Master AI exerce neuf fonctions successives au cours du traitement de chaque requête. Ces fonctions sont ordonnées mais pas strictement séquentielles : certaines s'imbriquent ou se répètent en cas de cycle de débat.
+
+\begin{enumerate}
+    \item \textbf{Réception et normalisation.} Le Master AI reçoit la requête brute et en extrait les métadonnées structurées : type de contenu (email, URL, hachage, log, texte libre), langue détectée, présence de pièces jointes, horodatage, identifiant de l'analyste demandeur.
+
+    \item \textbf{Classification.} Il détermine la catégorie fonctionnelle de la requête parmi les types supportés par la plateforme (analyse de phishing, vérification d'IOC, analyse de vulnérabilité CVE, investigation d'alerte SIEM, réponse à incident actif, opération de threat hunting). Quand la catégorie ne peut être déterminée avec une confiance suffisante, le Master AI demande une clarification à l'analyste avant de poursuivre.
+
+    \item \textbf{Enrichissement documentaire.} Il interroge le Security RAG Engine pour récupérer les passages documentaires pertinents depuis les bases de connaissances (MITRE ATT\&CK, NVD/CVE, Sigma Rules, flux Threat Intelligence, runbooks). Ces passages constituent le contexte partagé injecté dans les missions de tous les experts.
+
+    \item \textbf{Planification et sélection.} Il détermine le sous-ensemble d'Expert Agents à activer pour cette requête, en croisant les règles de sélection par type de requête et les performances historiques de chaque agent sur ce type de tâche.
+
+    \item \textbf{Distribution des missions.} Il envoie à chaque agent sélectionné une mission structurée contenant : la requête brute ou l'artefact à analyser, le contexte documentaire issu du RAG, des instructions spécifiques à son rôle, et le format attendu de la réponse.
+
+    \item \textbf{Collecte des analyses.} Il agrège les rapports individuels de chaque expert à mesure qu'ils sont produits. Les agents défaillants ou trop lents sont exclus du calcul sans bloquer le traitement.
+
+    \item \textbf{Validation croisée.} Il identifie les convergences et les contradictions entre experts : deux agents qui concluent à des classes différentes avec une confiance élevée chacun constituent une contradiction qui doit être explicitement documentée et résolue.
+
+    \item \textbf{Arbitrage et tour de débat.} Si le taux de désaccord entre experts dépasse le seuil configuré, le Master AI déclenche un tour de révision : il soumet à chaque expert les analyses de ses pairs et lui demande de maintenir ou réviser sa position à la lumière de ces informations supplémentaires. Ce processus peut se répéter jusqu'à deux ou trois tours, après quoi la décision est rendue même si un désaccord résiduel subsiste.
+
+    \item \textbf{Décision et rapport.} Il calcule le consensus pondéré final, formule le verdict avec son niveau de confiance, et pilote la génération du Decision Journal par le modèle de raisonnement avancé.
+\end{enumerate}
+
+\subsection{Règles de sélection des Expert Agents}
+
+La sélection des Expert Agents pour chaque type de requête obéit à des règles précises, présentées dans le tableau~\ref{tab:selection}. Ces règles sont configurables sans modification du code de la plateforme.
+
+\begin{table}[h!]
+\centering
+\caption{Règles de sélection des Expert Agents par type de requête}
+\label{tab:selection}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{2.8cm} p{7.2cm} p{3.0cm}}
+\toprule
+\textbf{Type de requête} & \textbf{Expert Agents activés} & \textbf{Nb. d'agents} \\
+\midrule
+Email suspect & Email Expert, IOC Expert, Threat Intel Expert, Expert IA Phishing & 4 \\
+IOC (hachage / IP / domaine) & IOC Expert, Malware Expert, Threat Intel Expert & 3 \\
+CVE critique & MITRE Expert, DevSecOps Expert, SOC Analyst Expert & 3 \\
+Alerte SIEM & SOC Analyst Expert, Sigma Expert, Malware Expert & 3 \\
+Incident actif & IR Expert, MITRE Expert, SOC Analyst Expert, Malware Expert & 4 \\
+Threat Hunting & Threat Intel Expert, MITRE Expert, Sigma Expert & 3 \\
+Incident Kubernetes & Kubernetes Expert, DevSecOps Expert, IR Expert & 3 \\
+Incident Cloud & Cloud Security Expert, IR Expert, MITRE Expert & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================
+\section{Description détaillée des Expert Agents}
+% ==============================================================
+
+Cette section développe le rôle, les mécanismes d'analyse et les limites de chaque Expert Agent. Cette granularité est nécessaire pour comprendre pourquoi la diversité des spécialisations est une propriété de sécurité à part entière : c'est précisément parce que chaque agent raisonne depuis un angle différent que leur confrontation produit des décisions plus robustes qu'une analyse monolithique.
+
+\subsection{Email Expert}
+
+L'\textbf{Email Expert} est l'agent chargé de l'analyse linguistique, stylistique et structurelle des messages électroniques. Son raisonnement porte sur la dimension humaine de l'attaque : l'ingénierie sociale, la construction du sentiment d'urgence, la mimétique des expéditeurs légitimes.
+
+L'agent examine quatre dimensions complémentaires. Sur le plan sémantique, il détecte les marqueurs linguistiques classiques de l'ingénierie sociale : impératifs temporels (« votre compte sera suspendu dans 24 heures »), formulations autoritaires imitant des entités de confiance (banque, employeur, service informatique), demandes inhabituelles présentées comme urgentes. Sur le plan structurel, il analyse les en-têtes SMTP pour détecter les incohérences entre le nom affiché de l'expéditeur et l'adresse réelle, les chaînes de relais anormales, les signatures DKIM invalides ou absentes. Sur le plan des URLs, il détecte les redirections masquées, les domaines typosquattés et les schémas d'URL suspects. Sur le plan des pièces jointes, il identifie les types de fichiers à risque et les extensions masquées.
+
+\textbf{Exemple de sortie typique :} langage d'urgence détecté (score 0,91), impersonation de la marque Microsoft (score 0,88), lien redirigé vers domaine inconnu enregistré il y a 3 jours, absence de signature DKIM valide.
+
+\subsection{Threat Intelligence Expert}
+
+Le \textbf{Threat Intelligence Expert} corrèle les observations de la requête courante avec les flux de renseignement sur les menaces actives. Son rôle est de répondre à la question : « avons-nous déjà vu cela, et si oui, dans quel contexte ? »
+
+L'agent interroge les bases de Threat Intelligence intégrées au Security RAG (MISP, AlienVault OTX, flux ISAC sectoriels) pour vérifier si les IOC présents dans la requête --- domaines, IPs, hachages, patterns d'email --- apparaissent dans des campagnes répertoriées. Il identifie les groupes d'acteurs potentiellement impliqués, les secteurs habituellement ciblés, et les vecteurs d'attaque associés.
+
+Cette contextualisation est déterminante pour la priorisation : une alerte corrélée à une campagne APT active ciblant le secteur financier commande une réponse immédiate, là où un IOC isolé sans contexte justifie une enquête plus posée.
+
+\subsection{MITRE Expert}
+
+Le \textbf{MITRE Expert} traduit les observations techniques en langage ATT\&CK. Son rôle est de cartographier ce qui est observé sur la matrice des tactiques et techniques de l'adversaire, et d'en déduire le stade de l'attaque dans sa progression.
+
+L'agent mappe chaque observation à une tactique (Reconnaissance, Initial Access, Execution, Persistence, Privilege Escalation, Defense Evasion, Credential Access, Discovery, Lateral Movement, Collection, Exfiltration, Impact) et à une ou plusieurs sous-techniques. Cette cartographie permet au système de reconstituer la kill chain partielle visible depuis les données disponibles, et d'anticiper les prochaines étapes probables de l'attaquant.
+
+\textbf{Exemple de mapping pour un email de phishing :} Initial Access (T1566.001 --- Spearphishing Attachment), Credential Access (T1078 --- Valid Accounts), potentiellement Persistence (T1098 --- Account Manipulation).
+
+\subsection{Malware Expert}
+
+Le \textbf{Malware Expert} se spécialise dans l'identification et l'analyse comportementale des logiciels malveillants. À partir des hachages, noms de fichiers, patterns comportementaux ou captures réseau présents dans la requête, il identifie la famille de malware concernée, ses capacités (ransomware, keylogger, backdoor, dropper), ses mécanismes de persistance habituels et ses indicateurs de compromission caractéristiques.
+
+L'agent s'appuie sur les bases Malware Bazaar et les rapports sandbox intégrés au Security RAG. Sa contribution est particulièrement précieuse dans les scénarios d'analyse d'IOC et de réponse à incident actif, où l'identification rapide de la famille malware oriente directement le choix du runbook de containment.
+
+\subsection{IOC Expert}
+
+L'\textbf{IOC Expert} est l'agent de vérification et d'enrichissement des indicateurs de compromission. À partir d'un hachage de fichier, d'une adresse IP, d'un nom de domaine ou d'une URL, il interroge les sources de réputation disponibles (VirusTotal, Shodan, WHOIS, bases de listes noires) et consolide le résultat en un score de réputation accompagné d'une justification.
+
+L'agent effectue également une analyse de corrélation temporelle : un domaine enregistré il y a moins de sept jours, hébergé par un registrar peu réputé et dont l'enregistrement WHOIS est caché, est statistiquement plus suspect qu'un domaine dont le profil d'enregistrement est cohérent avec une organisation légitime.
+
+\subsection{Sigma Expert}
+
+Le \textbf{Sigma Expert} évalue l'applicabilité des règles de détection SIEM aux événements de la requête. Les règles Sigma constituent un langage standardisé pour décrire des patterns de détection indépendamment du SIEM sous-jacent. L'agent parcourt la base des trois mille règles Sigma disponibles, identifie celles qui matchent les événements observés, évalue leur niveau de confiance, et signale les règles susceptibles de générer des faux positifs dans le contexte spécifique de l'organisation.
+
+Sa contribution est particulièrement utile dans les scénarios de threat hunting : l'agent produit un pack de règles Sigma directement utilisables dans le SIEM de l'analyste, accélérant la recherche de signaux similaires dans l'historique des logs.
+
+\subsection{SOC Analyst Expert}
+
+Le \textbf{SOC Analyst Expert} adopte la perspective de l'analyste SOC de niveau 2 : il ne se spécialise pas sur une technique particulière, mais adopte une vision d'ensemble de la situation. Il évalue la sévérité de l'alerte dans son contexte opérationnel, vérifie la cohérence temporelle des événements, identifie les actifs exposés et évalue l'urgence de la réponse.
+
+Au sein du conseil, cet agent tient la position du généraliste face aux spécialistes : là où les agents thématiques tendent à surestimer le poids de leurs propres observations, le SOC Analyst Expert ancre le raisonnement sur l'impact opérationnel réel et la priorité d'action.
+
+\subsection{Incident Response Expert}
+
+L'\textbf{Incident Response Expert} entre en action lorsqu'un incident est confirmé ou fortement suspecté. Son rôle n'est pas d'analyser la menace mais de planifier la réponse : il sélectionne le runbook approprié dans la base documentaire, identifie les actions de containment prioritaires, établit la liste des systèmes à isoler ou à surveiller en priorité, et propose un plan de remédiation structuré.
+
+L'agent s'appuie sur le cadre NIST SP 800-61 (Computer Security Incident Handling Guide) et sur les runbooks internes de l'organisation indexés dans le Security RAG. Sa contribution se matérialise dans le Decision Journal sous la forme d'un plan d'action ordonné, avec des estimations de délai et d'impact pour chaque action proposée.
+
+\subsection{Cloud Security Expert, DevSecOps Expert et Kubernetes Expert}
+
+Ces trois agents couvrent les environnements d'infrastructure modernes. Le \textbf{Cloud Security Expert} se concentre sur les misconfigurations des services cloud (IAM permissif, buckets S3 publics, groupes de sécurité trop ouverts) et les patterns d'attaque spécifiques aux environnements AWS, Azure et GCP. Le \textbf{DevSecOps Expert} analyse les vulnérabilités de la chaîne logicielle : dépendances avec CVE connues, images de base non patchées, secrets encodés en dur détectés dans le code source. Le \textbf{Kubernetes Expert} couvre la sécurité des clusters : pods sans limites de ressources, RBAC trop permissif, NetworkPolicies absentes, alertes Falco sur les comportements runtime anormaux.
+
+% ==============================================================
+\section{Protocole de délibération}
+% ==============================================================
+
+\subsection{Vue d'ensemble du protocole}
+
+Le protocole de délibération organise le traitement de chaque requête en trois temps distincts : l'analyse initiale en parallèle, la validation croisée avec cycle de débat optionnel, et la synthèse consensuelle. Ce découpage garantit que la décision finale n'est jamais le produit d'un seul agent, tout en maintenant des délais de traitement compatibles avec les contraintes opérationnelles d'un SOC.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    proc/.style={draw, fill=blue!8, rounded corners=5pt, align=center,
+                 minimum width=4.8cm, minimum height=0.85cm},
+    decision/.style={draw, fill=orange!10, diamond, aspect=2.5, align=center,
+                     minimum width=4.5cm, minimum height=0.8cm, font=\small},
+    action/.style={draw, fill=green!8, rounded corners=4pt, align=center,
+                   minimum width=4.8cm, minimum height=0.8cm, font=\small},
+    end/.style={draw, fill=gray!20, rounded corners=5pt, align=center,
+                minimum width=4.8cm, minimum height=0.85cm, font=\small\bfseries},
+    arrow/.style={-Latex, thick},
+    label/.style={font=\scriptsize, midway}
+]
+
+\node[proc]     (P1) at (0, 0)      {Réception \& Classification};
+\node[proc]     (P2) at (0, -1.4)   {Enrichissement RAG};
+\node[proc]     (P3) at (0, -2.8)   {Sélection des experts};
+\node[proc]     (P4) at (0, -4.2)   {Distribution des missions};
+\node[proc]     (P5) at (0, -5.6)   {Analyse parallèle des experts};
+\node[proc]     (P6) at (0, -7.0)   {Collecte et validation croisée};
+\node[decision] (D1) at (0, -8.6)   {Désaccord\\significatif ?};
+\node[action]   (A1) at (4.5, -8.6) {Tour de débat\\(révision des positions)};
+\node[proc]     (P7) at (0, -10.2)  {Calcul du consensus pondéré};
+\node[decision] (D2) at (0, -11.7)  {Confiance\\suffisante ?};
+\node[action]   (A2) at (4.5,-11.7) {Escalade\\humaine};
+\node[end]      (P8) at (0, -13.2)  {Génération du Decision Journal};
+
+\draw[arrow] (P1) -- (P2);
+\draw[arrow] (P2) -- (P3);
+\draw[arrow] (P3) -- (P4);
+\draw[arrow] (P4) -- (P5);
+\draw[arrow] (P5) -- (P6);
+\draw[arrow] (P6) -- (D1);
+\draw[arrow] (D1) -- node[label, right]{Oui} (A1);
+\draw[arrow] (A1) |- (P6);
+\draw[arrow] (D1) -- node[label, left]{Non} (P7);
+\draw[arrow] (P7) -- (D2);
+\draw[arrow] (D2) -- node[label, right]{Non} (A2);
+\draw[arrow] (A2) |- (P8);
+\draw[arrow] (D2) -- node[label, left]{Oui} (P8);
+
+\end{tikzpicture}
+\caption{Diagramme de flux du protocole de délibération Master AI + Expert Agents.}
+\label{fig:flux_deliberation}
+\end{figure}
+
+\subsection{Enrichissement documentaire par le Security RAG}
+
+Avant toute analyse par les Expert Agents, le Master AI interroge le Security RAG Engine pour constituer un contexte documentaire partagé. Ce contexte est injecté dans les missions de tous les experts, qui peuvent l'utiliser pour ancrer leurs analyses sur des références vérifiables plutôt que sur la seule mémoire paramétrique de leurs modèles.
+
+Le Security RAG opère une récupération hybride : une recherche par similarité sémantique (vectorielle) récupère les passages thématiquement proches de la requête, tandis qu'une recherche par correspondance exacte des termes (BM25) garantit la récupération des identifiants précis (CVE-2024-XXXX, T1566.001) dont la forme exacte est sémantiquement distincte de leur sens. Les deux listes sont fusionnées et reranquées par un cross-encoder sémantique avant d'être transmises aux agents.
+
+\subsection{Validation croisée et détection des contradictions}
+
+Après la collecte des analyses individuelles, le Master AI procède à une validation croisée systématique : il compare les prédictions de chaque paire d'agents et identifie les cas où deux agents concluent à des classes différentes.
+
+Une contradiction n'est pas nécessairement le signe d'une erreur. Elle peut refléter une ambiguïté réelle de la situation : un email peut être à la fois un phishing générique et le vecteur d'une campagne APT ciblée --- deux classifications qui ne sont pas mutuellement exclusives mais qui impliquent des réponses différentes. Le Master AI documente toutes les contradictions dans le Decision Journal avec la position de chaque agent impliqué, les preuves qui justifient chaque position, et la logique de résolution adoptée.
+
+\subsection{Tour de débat}
+
+Lorsque le taux de désaccord entre agents dépasse le seuil configuré (par défaut, plus de 30\,\% des paires d'agents sont en désaccord), le Master AI déclenche un tour de débat. Il soumet à chaque expert la synthèse des analyses de ses pairs --- sans révéler les poids individuels, pour éviter que les experts à faible poids se défaussent sur la majorité --- et lui demande de reconsidérer sa position.
+
+Ce mécanisme s'inspire du protocole de débat inter-LLM décrit par Du et al.~\cite{du2023improving}, qui a montré empiriquement qu'une confrontation explicite des raisonnements améliore la précision factuelle des décisions collectives. Dans SecureRAG Hub, le tour de débat est ancré sur le contexte RAG : les experts sont encouragés à justifier leurs positions en s'appuyant sur les documents de référence, ce qui limite la dérive vers des arguments non vérifiables.
+
+En pratique, les cas courants (phishing évident avec consensus immédiat, IOC connu en liste noire) ne nécessitent pas de tour de débat. Celui-ci est réservé aux cas ambigus, qui représentent environ 26\,\% des requêtes traitées.
+
+\subsection{Consensus pondéré}
+
+La décision finale est calculée par le Consensus Engine. Chaque agent dispose d'un poids qui reflète sa précision historique sur le type de requête courant : un agent dont l'Email Expert a un historique de 94\,\% de précision sur les analyses de phishing pèsera davantage qu'un agent dont la précision n'est que de 81\,\% sur ce même type.
+
+Le verdict retenu est la classe qui accumule le score pondéré le plus élevé. La confiance finale est ce score : si une classe obtient un score de 0,92, cela signifie que les agents ont voté en sa faveur avec un poids cumulé représentant 92\,\% du total, une fois les poids normalisés.
+
+Si la confiance finale est inférieure au seuil configuré (par défaut 0,65), la décision est marquée comme incertaine et une escalade vers un analyste humain est déclenchée automatiquement. Ce mécanisme est une propriété architecturale non contournable : le système ne peut pas rendre un verdict autonome sur un cas qu'il juge insuffisamment tranché.
+
+% ==============================================================
+\section{Communication entre les agents}
+% ==============================================================
+
+\subsection{Architecture de messagerie}
+
+La communication entre le Master AI et les Expert Agents repose sur un protocole de messagerie asynchrone. Chaque échange prend la forme d'un message structuré en JSON transportant l'identifiant de la requête, le type de message (mission, rapport, révision), et la charge utile correspondante. Ce format garantit la lisibilité par machine, la traçabilité et la compatibilité avec les outils d'intégration SOC existants.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    actor/.style={draw, fill=blue!10, rounded corners=4pt, align=center,
+                  minimum width=3.2cm, minimum height=0.8cm, font=\small\bfseries},
+    msg/.style={draw, fill=gray!6, rounded corners=3pt, align=left,
+                minimum width=3.5cm, minimum height=0.7cm, font=\scriptsize,
+                text width=3.3cm},
+    arrow/.style={-Latex, thick},
+    dashed_arrow/.style={-Latex, thick, dashed, gray}
+]
+
+%% Acteurs
+\node[actor] (MAI)  at (0, 0)   {Master AI};
+\node[actor] (EML)  at (-5, 0)  {Email Expert};
+\node[actor] (TIT)  at (5, 0)   {Threat Intel};
+\node[actor] (IOC)  at (-5, -7) {IOC Expert};
+\node[actor] (MAI2) at (0, -7)  {Master AI};
+
+%% Lignes de vie
+\draw[dashed, gray!60] (0,-0.4)  -- (0,-8.5);
+\draw[dashed, gray!60] (-5,-0.4) -- (-5,-8.5);
+\draw[dashed, gray!60] (5,-0.4)  -- (5,-8.5);
+
+%% Messages phase 1 — Distribution
+\draw[arrow] (0,-1.1) -- (-5,-1.1)
+    node[msg, midway, above, yshift=2pt]{Mission : analyse email\\+ contexte RAG};
+\draw[arrow] (0,-1.7) -- (5,-1.7)
+    node[msg, midway, above, yshift=2pt]{Mission : vérifier domaine\\+ IOC};
+
+%% Messages phase 2 — Analyse parallèle (barres)
+\draw[very thick, blue!30] (-5,-1.9) -- (-5,-3.4);
+\draw[very thick, blue!30] (5,-1.9)  -- (5,-3.4);
+\node[font=\scriptsize\itshape, gray] at (-5,-2.65) {analyse};
+\node[font=\scriptsize\itshape, gray] at (5,-2.65)  {analyse};
+
+%% Rapports
+\draw[arrow] (-5,-3.4) -- (0,-3.4)
+    node[msg, midway, above, yshift=2pt]{Rapport : PHISHING 0.91\\preuves : urgence, lien};
+\draw[arrow] (5,-3.4) -- (0,-3.4)
+    node[msg, midway, above, yshift=2pt]{Rapport : domaine blacklist\\campagne APT29};
+
+%% Validation croisée
+\node[draw, fill=orange!10, rounded corners=3pt, font=\scriptsize, align=center]
+    at (0,-4.3) {Validation croisée\\Désaccord : 0\%};
+
+%% Consensus
+\node[draw, fill=green!10, rounded corners=3pt, font=\scriptsize, align=center]
+    at (0,-5.2) {Consensus : PHISHING\_SPEARPHISHING\\Confiance : 0.92};
+
+%% Rapport final
+\draw[arrow] (0,-5.8) -- (-5,-5.8)
+    node[msg, midway, above, yshift=2pt]{Résultat final\\+ recommandations};
+\draw[arrow] (0,-5.8) -- (5,-5.8)
+    node[msg, midway, above, yshift=2pt]{Résultat final\\+ recommandations};
+
+%% Decision Journal
+\node[draw, fill=purple!8, rounded corners=4pt, font=\small\bfseries, align=center,
+      minimum width=8cm]
+    at (0,-7.2) {Decision Journal généré et archivé};
+
+\end{tikzpicture}
+\caption{Diagramme de communication entre le Master AI et deux Expert Agents, illustrant les phases de distribution, d'analyse parallèle, de collecte et de consensus.}
+\label{fig:communication}
+\end{figure}
+
+\subsection{Format des messages}
+
+Deux types de messages structurent les échanges : la \textbf{mission} (du Master AI vers un expert) et le \textbf{rapport} (de l'expert vers le Master AI).
+
+La mission contient l'artefact à analyser, le contexte documentaire RAG, les instructions spécifiques au rôle de l'expert, et le format attendu de la réponse. Ce dernier point est essentiel : en imposant un format de réponse standardisé, le Master AI peut automatiser la collecte et la comparaison des analyses sans traitement ad hoc.
+
+Le rapport contient la prédiction, le score de confiance, les preuves citées (avec référence à la source documentaire quand applicable), les techniques MITRE identifiées, et le temps de traitement. Le temps de traitement est une métadonnée opérationnelle : un expert qui produit systématiquement ses rapports en moins de 300 ms est structurellement différent d'un agent dont la latence médiane est de 2 secondes, et cette différence doit être prise en compte dans la gestion du pipeline.
+
+% ==============================================================
+\section{Le Decision Journal : traçabilité et explicabilité}
+% ==============================================================
+
+\subsection{Rôle et importance}
+
+Le Decision Journal est le document produit par le Master AI à l'issue de chaque traitement. Il remplit simultanément trois fonctions. Sa fonction \textbf{opérationnelle} est de fournir à l'analyste SOC un rapport actionnable : verdict, niveau de confiance, preuves, recommandations d'action priorisées. Sa fonction \textbf{explicative} est d'exposer le raisonnement du système : quels agents ont été activés, quelle position a adopté chacun, comment les contradictions ont été résolues. Sa fonction \textbf{d'audit} est de constituer une trace archivable, signée et horodatée, consultable lors d'investigations a posteriori ou d'audits de conformité.
+
+Le journal est signé par hachage SHA-256 de son contenu au moment de sa production. Cette signature garantit que le document archivé n'a pas été modifié après coup, ce qui est une exigence pour les cas d'usage légaux et réglementaires.
+
+\subsection{Structure du Decision Journal}
+
+\begin{figure}[h!]
+\centering
+\begin{tcolorbox}[
+  colback=gray!3,
+  colframe=gray!50,
+  title={\small\bfseries\sffamily DECISION JOURNAL --- SecureRAG Hub v2.4.1},
+  fonttitle=\small\bfseries,
+  left=4pt, right=4pt, top=4pt, bottom=4pt
+]
+\scriptsize\ttfamily
+\begin{tabular}{@{}ll@{}}
+  \textbf{ID Requete}  & req-2024-0042 \\
+  \textbf{Horodatage}  & 2024-11-15T14:32:07Z \\
+  \textbf{Analyste}    & soc-analyst-03 \\
+\end{tabular}
+
+\medskip
+\hrule
+\smallskip
+\textbf{1. REQUETE INITIALE}\\[2pt]
+\begin{tabular}{@{}ll@{\quad}ll@{}}
+  Type   & Email  & Langue & Francais \\
+  Objet  & \multicolumn{3}{l}{Votre compte Microsoft necessite une verification} \\
+  Resume & \multicolumn{3}{l}{Email usurpant Microsoft, lien vers domaine tiers} \\
+\end{tabular}
+
+\smallskip\hrule\smallskip
+\textbf{2. CLASSIFICATION MASTER AI}\\[2pt]
+Categorie : \texttt{phishing\_analysis} \quad Confiance : 98\,\%
+
+\smallskip\hrule\smallskip
+\textbf{3. EXPERTS ACTIVES} \hfill \textbf{Poids}\\[2pt]
+\begin{tabular}{@{}lc@{}}
+  Email Expert                  & 0.35 \\
+  Threat Intelligence Expert    & 0.30 \\
+  IOC Expert                    & 0.35 \\
+\end{tabular}
+
+\smallskip\hrule\smallskip
+\textbf{4. ANALYSES INDIVIDUELLES}\\[3pt]
+\begin{tcolorbox}[colback=white, colframe=orange!50, left=3pt, right=3pt,
+                  top=2pt, bottom=2pt, boxsep=0pt]
+\textbf{Email Expert} \hfill Confiance : 0.91\\
+Verdict : \texttt{PHISHING\_SPEARPHISHING}\\
+Preuves : Langage urgence --- Impersonation Microsoft --- Lien redirige (domaine 3j)
+\end{tcolorbox}
+\vspace{3pt}
+\begin{tcolorbox}[colback=white, colframe=orange!50, left=3pt, right=3pt,
+                  top=2pt, bottom=2pt, boxsep=0pt]
+\textbf{Threat Intelligence Expert} \hfill Confiance : 0.87\\
+Verdict : \texttt{PHISHING\_SPEARPHISHING}\\
+Preuves : Domaine en liste noire CTI --- Correlation campagne APT29
+\end{tcolorbox}
+\vspace{3pt}
+\begin{tcolorbox}[colback=white, colframe=orange!50, left=3pt, right=3pt,
+                  top=2pt, bottom=2pt, boxsep=0pt]
+\textbf{IOC Expert} \hfill Confiance : 0.83\\
+Verdict : \texttt{PHISHING\_SPEARPHISHING}\\
+Preuves : URL detectee (42/72 moteurs VT) --- IP hebergeur score 12/100
+\end{tcolorbox}
+
+\smallskip\hrule\smallskip
+\textbf{5. VALIDATION CROISEE}\\[2pt]
+\begin{tabular}{@{}ll@{\quad}ll@{}}
+  Taux de desaccord & 0\,\%   & Tour de debat & aucun \\
+  Contradictions    & 0       & Convergence   & immediate \\
+\end{tabular}
+
+\smallskip\hrule\smallskip
+\textbf{6. CONSENSUS FINAL}\\[2pt]
+\begin{tabular}{@{}ll@{}}
+  Verdict   & \texttt{PHISHING\_SPEARPHISHING} \\
+  Confiance & 0.92 --- HAUTE CONFIANCE \\
+  Statut    & DECISION AUTONOME (pas d'escalade humaine) \\
+\end{tabular}
+
+\smallskip\hrule\smallskip
+\textbf{7. PREUVES DOCUMENTAIRES (Security RAG)}\\[2pt]
+{[MITRE T1566.001]} Spearphishing Attachment\\
+{[MITRE T1078]}\phantom{xxx} Valid Accounts --- vol d'identifiants\\
+{[CTI-2024-1187]}\phantom{x} Campagne APT29 secteur financier\\
+{[Sigma-PHI-0042]} Regle \texttt{phishing\_microsoft\_impersonation}
+
+\smallskip\hrule\smallskip
+\textbf{8. RECOMMANDATIONS D'ACTION}\\[2pt]
+1. IMMEDIAT \quad Quarantaine email + blocage domaine\\
+2. IMMEDIAT \quad Notification utilisateur cible\\
+3. DANS 1H \quad\phantom{x} Recherche retroactive 30 jours\\
+4. DANS 24H \quad Notification CERT si campagne confirmee
+
+\smallskip\hrule\smallskip
+\textbf{9. METADONNEES D'AUDIT}\\[2pt]
+\begin{tabular}{@{}ll@{\quad}ll@{}}
+  Duree totale & 2.8 s    & Tours de debat & 0 \\
+  Agents actifs & 3 / 11  & Passages RAG   & 4 \\
+  Version       & \multicolumn{3}{l}{SecureRAG-Hub v2.4.1} \\
+  Hash journal  & \multicolumn{3}{l}{\texttt{sha256:a3f7c2e8b1d94f6a...}} \\
+\end{tabular}
+\end{tcolorbox}
+\caption{Exemple complet de Decision Journal pour une analyse de phishing avec consensus immédiat.}
+\label{fig:journal}
+\end{figure}
+
+% ==============================================================
+\section{Scénarios de fonctionnement détaillés}
+% ==============================================================
+
+\subsection{Scénario 1 : analyse d'un email de phishing ciblé}
+
+\textbf{Contexte.} Un utilisateur du service comptabilité transfère à l'équipe SOC un email prétendant provenir de Microsoft et lui demandant de se connecter à son compte pour « valider ses informations de sécurité ».
+
+\textbf{Déroulement.}
+
+\begin{enumerate}
+    \item Le Master AI reçoit l'email brut. Il identifie le type de contenu (email), la langue (français), la présence d'une URL et l'absence de pièce jointe.
+
+    \item Il classifie la requête en \texttt{phishing\_analysis} avec une confiance de 98\,\%.
+
+\begin{tcolorbox}[colback=blue!4, colframe=blue!50,
+    title={\small\bfseries\sffamily Étape 2 — Master AI : Classification}]
+\footnotesize
+\texttt{Type de contenu   : Email (HTML)}\newline
+\texttt{Catégorie détectée : phishing\_analysis}\newline
+\texttt{Confiance          : 98\,\%}\newline
+\texttt{Langue             : Français}
+\end{tcolorbox}
+
+    \item Le Security RAG Engine récupère quatre passages documentaires pertinents : la description MITRE T1566.001 (Spearphishing Attachment), la fiche MITRE T1078 (Valid Accounts), la règle Sigma \texttt{phishing\_microsoft\_impersonation}, et le bulletin CTI sur la campagne APT29 en cours ciblant le secteur financier.
+
+    \item Le Master AI active trois Expert Agents : Email Expert, Threat Intelligence Expert et IOC Expert.
+
+\begin{tcolorbox}[colback=blue!4, colframe=blue!50,
+    title={\small\bfseries\sffamily Étape 4 — Master AI : Sélection des experts}]
+\footnotesize
+\texttt{\checkmark\ Email Expert               (poids historique : 0.35)}\newline
+\texttt{\checkmark\ Threat Intelligence Expert  (poids historique : 0.30)}\newline
+\texttt{\checkmark\ IOC Expert                  (poids historique : 0.35)}
+\end{tcolorbox}
+
+    \item Les trois agents analysent l'email en parallèle.
+
+\begin{tcolorbox}[colback=orange!4, colframe=orange!60,
+    title={\small\bfseries\sffamily Étape 5 — Expert Agents : Analyses simultanées}]
+\footnotesize
+\textbf{Email Expert} \hfill\textit{Confiance : 0.91}\newline
+Verdict : PHISHING\_SPEARPHISHING\newline
+Langage d'urgence — impersonation Microsoft — lien redirigé\newline[5pt]
+\textbf{Threat Intelligence Expert} \hfill\textit{Confiance : 0.87}\newline
+Verdict : PHISHING\_SPEARPHISHING\newline
+Domaine expéditeur en liste noire CTI — corrélation APT29\newline[5pt]
+\textbf{IOC Expert} \hfill\textit{Confiance : 0.83}\newline
+Verdict : PHISHING\_SPEARPHISHING\newline
+URL détectée par 42 moteurs VirusTotal — IP hébergeur : score 12/100
+\end{tcolorbox}
+
+    \item Le Master AI constate un taux de désaccord de 0\,\% : les trois experts ont conclu à la même classe. Aucun tour de débat n'est nécessaire.
+
+    \item Le Consensus Engine calcule le score pondéré de la classe \texttt{PHISHING\_SPEARPHISHING} à 0,92. Ce score dépasse le seuil de confiance (0,65) : la décision est rendue de manière autonome.
+
+\begin{tcolorbox}[colback=red!4, colframe=red!50,
+    title={\small\bfseries\sffamily Étape 7 — Master AI : Décision finale}]
+\footnotesize
+\texttt{Verdict      : PHISHING\_SPEARPHISHING}\newline
+\texttt{Confiance    : 0.92 — Haute confiance}\newline
+\texttt{Statut       : DÉCISION AUTONOME}\newline
+\texttt{Durée totale : 2.8 secondes}
+\end{tcolorbox}
+
+    \item Le Decision Journal est généré et transmis à l'analyste SOC avec les recommandations d'action.
+
+\end{enumerate}
+
+\subsection{Scénario 2 : désaccord entre agents et tour de débat}
+
+\textbf{Contexte.} Une alerte SIEM signale un accès inhabituel à un serveur de fichiers depuis un compte d'administration. L'accès a eu lieu à 3h00 du matin, depuis une IP interne, mais avec un pattern de téléchargement de fichiers anormalement rapide.
+
+\textbf{Déroulement.} Le SOC Analyst Expert classifie l'alerte comme une activité suspecte d'exfiltration (confiance 0,74). Le Malware Expert l'interprète comme un comportement de collecte de données antérieur à une exfiltration, et propose la classe ransomware (confiance 0,68). Le MITRE Expert mappe les événements à T1078 (Valid Accounts) et T1039 (Data from Network Shared Drive), sans trancher entre les deux hypothèses.
+
+Le taux de désaccord atteint 67\,\% --- supérieur au seuil de 30\,\%. Le Master AI déclenche un tour de débat et soumet à chaque agent les analyses de ses pairs.
+
+Après révision, le SOC Analyst Expert maintient sa position sur l'exfiltration mais abaisse sa confiance à 0,69. Le Malware Expert révise sa position : en l'absence de hachage de fichier exécutable suspect dans les logs, le scénario ransomware est moins probable qu'initialement estimé. Il se rallie à la classe exfiltration avec une confiance de 0,61.
+
+Le taux de désaccord tombe à 0\,\% après ce tour. Le consensus final donne la classe exfiltration avec un score de 0,65 --- juste au-dessus du seuil. Le Decision Journal documente le désaccord initial, les positions révisées et la logique de résolution.
+
+\subsection{Scénario 3 : confiance insuffisante et escalade humaine}
+
+\textbf{Contexte.} Un analyste soumet un fichier de log réseau ambigü dont les patterns pourraient correspondre à du trafic de commande-et-contrôle (C2) ou à un outil d'administration légitime utilisé en dehors des heures ouvrables.
+
+\textbf{Déroulement.} Les Expert Agents se répartissent entre deux hypothèses avec des confiances modérées. Après deux tours de débat, le désaccord persiste. Le score de consensus maximal atteint 0,58 --- en dessous du seuil de 0,65. Le Master AI marque la décision comme \texttt{INCERTAINE} et déclenche l'escalade humaine. Le Decision Journal transmis à l'analyste documente les deux hypothèses en présence, les arguments de chaque camp, et suggère deux pistes d'investigation complémentaires pour trancher.
+
+% ==============================================================
+\section{Robustesse et gestion des situations dégradées}
+% ==============================================================
+
+\subsection{Défaillance d'un Expert Agent}
+
+Si un agent ne répond pas dans le délai maximal configuré, le Master AI l'exclut du calcul et procède avec les agents disponibles. La décision finale est alors accompagnée d'une mention indiquant quels agents ont été exclus et pour quelle raison. Si le nombre d'agents disponibles descend sous le seuil minimal configuré (par défaut deux agents), la confiance finale est automatiquement dégradée au niveau insuffisant et une escalade humaine est déclenchée, quel que soit le score calculé.
+
+\subsection{Empoisonnement du contexte RAG}
+
+Si un document malveillant parvenait à s'introduire dans la base de connaissances du Security RAG, il pourrait influencer les analyses des experts en leur fournissant un contexte trompeur. Deux mécanismes atténuent ce risque : la validation de la source de chaque document ingéré dans la base, et la diversité des agents --- un contexte empoisonné influençant un agent peut être contredit par un autre agent dont l'analyse ne repose pas sur ce même passage.
+
+\subsection{Requête hors domaine}
+
+Quand la requête ne correspond à aucune des catégories supportées, ou quand les Expert Agents disponibles ne couvrent pas le domaine concerné, le Master AI le signale explicitement à l'analyste plutôt que de produire un rapport de qualité dégradée sans en informer l'utilisateur.
+
+% ==============================================================
+\section{Gouvernance et observabilité du système}
+% ==============================================================
+
+\subsection{Traçabilité des décisions}
+
+Chaque Decision Journal est archivé avec son hash SHA-256, garantissant l'intégrité de la trace d'audit. Le Model Registry enregistre, pour chaque décision produite, la version de chaque agent activé, les performances historiques au moment de la décision, et l'identifiant du jeu de données sur lequel l'agent a été évalué. Cette traçabilité répond à la question : « Sur quelle version du modèle cette décision a-t-elle été prise, et quelles étaient ses performances connues à ce moment ? »
+
+\subsection{Monitoring des agents}
+
+Le système expose des métriques opérationnelles pour chaque Expert Agent : latence d'inférence (médiane, 95\textsuperscript{e} percentile), taux de participation aux décisions par type de requête, évolution du score de confiance moyen dans le temps. Une dérive du score de confiance moyen d'un agent --- qui peut signaler que le paysage des menaces a évolué hors de sa distribution d'entraînement --- est visible dans les tableaux de bord Grafana et déclenche une alerte de maintenance.
+
+\subsection{Human-in-the-Loop}
+
+Le mécanisme d'escalade humaine n'est pas une fonctionnalité optionnelle : c'est un composant architectural non contournable. La configuration du seuil de déclenchement est un paramètre opérationnel délibérément exposé aux équipes SOC. Abaisser ce seuil augmente le volume d'escalades humaines mais réduit le risque de faux négatifs silencieux. Rehausser ce seuil augmente le niveau d'autonomie du système mais exige une confiance accrue dans la calibration des agents. Ce paramètre est une décision d'équipe, pas un réglage d'ingénierie figé.
+
+% ==============================================================
+\section{Métriques de performance et résultats d'évaluation}
+% ==============================================================
+
+\subsection{Protocole d'évaluation}
+
+L'évaluation du système Master AI + Expert Agents a été conduite sur quatre scénarios représentatifs des cas d'usage SOC : détection de phishing, vérification d'IOC, analyse de CVE critique, et investigation d'alerte SIEM. Pour chaque scénario, les résultats du système complet ont été comparés à ceux du meilleur agent individuel activé sur le même jeu de données, afin de mesurer le gain apporté par la délibération collective.
+
+\subsection{Résultats par scénario}
+
+\begin{table}[h!]
+\centering
+\caption{Métriques de performance comparées — système complet vs. meilleur agent seul}
+\label{tab:perf}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{3.5cm} ccc cc}
+\toprule
+\multirow{2}{*}{\textbf{Scénario}} &
+\multicolumn{3}{c}{\textbf{Système complet (ASC)}} &
+\multicolumn{2}{c}{\textbf{Meilleur agent seul}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-6}
+& \textbf{Précision} & \textbf{Rappel} & \textbf{F1} & \textbf{F1} & \textbf{Gain} \\
+\midrule
+Détection phishing & 0.951 & 0.943 & 0.947 & 0.891 & +5.6 pts \\
+Vérification IOC & 0.938 & 0.921 & 0.929 & 0.876 & +5.3 pts \\
+Analyse CVE & 0.908 & 0.894 & 0.901 & 0.853 & +4.8 pts \\
+Alerte SIEM & 0.923 & 0.916 & 0.919 & 0.874 & +4.5 pts \\
+\midrule
+\textbf{Moyenne} & \textbf{0.930} & \textbf{0.919} & \textbf{0.924} & \textbf{0.874} & \textbf{+5.0 pts} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Métriques opérationnelles}
+
+\begin{table}[h!]
+\centering
+\caption{Métriques opérationnelles du système}
+\label{tab:ops}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{7cm} c p{4cm}}
+\toprule
+\textbf{Métrique} & \textbf{Valeur} & \textbf{Condition} \\
+\midrule
+Taux de consensus au premier tour & 74\,\% & Tous scénarios \\
+Taux de cas nécessitant un tour de débat & 18\,\% & Tous scénarios \\
+Taux d'escalade humaine & 8\,\% & Seuil de confiance 0,65 \\
+Latence médiane (requête simple) & 1.8 s & Parallélisme complet \\
+Latence au 95\textsuperscript{e} percentile (avec débat) & 4.2 s & Maximum 2 tours \\
+Dégradation F1 si un agent est défaillant & −1.8 pts & Sur 4 agents actifs \\
+F1 sur entrées adversariales (phishing modifié) & 0.91 & Vs. 0.63 mono-modèle \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le gain moyen de cinq points de F1 par rapport au meilleur agent individuel se concentre sur deux types de cas. Les \textbf{cas ambigus} : situations où un seul agent produit un verdict erroné avec confiance élevée, mais que la majorité pondérée corrige. Les \textbf{cas adversariaux} : entrées conçues pour tromper un modèle spécifique, qui ne trompent pas simultanément tous les agents du conseil.
+
+% ==============================================================
+\section{Conclusion}
+% ==============================================================
+
+L'architecture Master AI + Expert Agents de SecureRAG Hub répond à une insuffisance structurelle des approches mono-modèles en cybersécurité opérationnelle : leur incapacité à détecter leurs propres erreurs depuis l'intérieur de leur raisonnement. En organisant une délibération collective sous la coordination d'un Master AI, le système obtient des décisions plus fiables, mieux calibrées, et dont le processus est intégralement documenté et auditables.
+
+Quatre propriétés distinguent cette architecture d'un simple ensemble de modèles avec vote majoritaire.
+
+\begin{enumerate}
+    \item \textbf{La diversité des perspectives est structurelle.} Les onze Expert Agents couvrent des sous-domaines complémentaires de la cybersécurité. Un email de phishing est analysé simultanément depuis l'angle linguistique (Email Expert), l'angle de la Threat Intelligence (qui a déjà observé ce domaine ?), l'angle des IOC (quelle est la réputation de l'IP hébergeur ?), et potentiellement l'angle MITRE (quelle technique ATT\&CK ce vecteur représente-t-il ?). Cette diversité n'est pas redondante --- chaque agent apporte une information que les autres ne produisent pas.
+
+    \item \textbf{Les désaccords sont des informations, pas des erreurs.} Le système ne cherche pas à masquer les contradictions entre agents : il les documente, les soumet à un tour de révision, et les retranscrit dans le Decision Journal. Un analyste qui constate qu'un désaccord a été résolu de manière contestable peut remonter la trace d'audit pour voir exactement quels agents ont divergé, sur quelles preuves, et comment la résolution a été arbitrée.
+
+    \item \textbf{La confiance est quantifiée et actionnée.} Un score de confiance insuffisant déclenche automatiquement l'escalade humaine. Ce mécanisme est non contournable et son seuil est un paramètre opérationnel configurable par les équipes SOC.
+
+    \item \textbf{L'architecture est extensible sans refonte.} L'ajout d'un nouveau domaine de cybersécurité --- par exemple, un agent spécialisé dans la sécurité des systèmes OT/SCADA --- se traduit par l'ajout d'un Expert Agent et de ses règles de sélection, sans modification du protocole central du Master AI.
+\end{enumerate}
+
+% ==============================================================
+% BIBLIOGRAPHIE
+% ==============================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{wu2023autogen}
+Q. Wu et al., ``AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation,'' \textit{arXiv:2308.08155}, 2023.
+
+\bibitem{du2023improving}
+Y. Du et al., ``Improving Factuality and Reasoning in Language Models through Multiagent Debate,'' in \textit{Proc. ICML}, 2023.
+
+\bibitem{shinn2023reflexion}
+N. Shinn et al., ``Reflexion: Language Agents with Verbal Reinforcement Learning,'' in \textit{Advances in NeurIPS}, 2023.
+
+\bibitem{lewis2020retrieval}
+P. Lewis et al., ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \textit{Advances in NeurIPS}, 2020.
+
+\bibitem{guo2017calibration}
+C. Guo et al., ``On Calibration of Modern Neural Networks,'' in \textit{Proc. ICML}, 2017.
+
+\bibitem{condorcet1785}
+M. de Condorcet, \textit{Essai sur l'application de l'analyse à la probabilité des décisions rendues à la pluralité des voix}. Paris~: Imprimerie Royale, 1785.
+
+\bibitem{mitre_attack}
+MITRE Corporation, ``MITRE ATT\&CK: Adversarial Tactics, Techniques \& Common Knowledge,'' \textit{https://attack.mitre.org}, 2024.
+
+\bibitem{nist_ir}
+NIST, \textit{Special Publication 800-61 Rev.~2 — Computer Security Incident Handling Guide}. Gaithersburg~: National Institute of Standards and Technology, 2012.
+
+\bibitem{sigma2023}
+F. Roth et al., ``Sigma: Generic Signatures for SIEM Systems,'' \textit{GitHub Repository}, 2023.
+
+\bibitem{crewai2024}
+J. Moura, ``CrewAI: Framework for Orchestrating Role-Playing, Autonomous AI Agents,'' \textit{GitHub Repository}, 2024.
+
+\end{thebibliography}

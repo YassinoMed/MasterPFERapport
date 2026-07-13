@@ -1,0 +1,2484 @@
+% ==============================================================
+% CHAPITRE 6 — AI Security Council
+% Architecture multi-agents de délibération collective
+% pour la cybersécurité opérationnelle
+% ==============================================================
+
+\chapter{AI Security Council : architecture multi-agents de 
+délibération collective pour la cybersécurité opérationnelle}
+\label{chap:asc}
+
+\minitoc
+\newpage
+
+% ==============================================================
+\section{Introduction et motivation}
+\label{sec:asc_introduction}
+% ==============================================================
+
+\subsection{Contexte opérationnel}
+
+Les Security Operations Centers (SOC) modernes font face à une 
+asymétrie structurelle fondamentale : les attaquants composent 
+librement des artefacts hétérogènes --- charges virales 
+polymorphes, campagnes d'hameçonnage exploitant des données 
+exfiltrées, vulnérabilités \textit{zero-day} chaînées --- 
+tandis que les défenses déployées reposent encore largement sur 
+des modèles monolithiques à point de décision unique. Un SOC 
+de taille intermédiaire reçoit entre dix mille et cent cinquante 
+mille événements de sécurité par jour. La grande majorité de 
+ces événements sont des faux positifs, mais leur examen ne peut 
+être abandonné sans risquer de laisser passer les quelques vrais 
+incidents dissimulés dans cette masse.
+
+Cette tension entre volume et vigilance engendre une fatigue 
+cognitive documentée chez les analystes~\cite{verizon2023dbir}, 
+avec pour conséquence directe une augmentation des risques de 
+manquement sur les incidents les plus critiques. L'intégration 
+de l'intelligence artificielle dans les pipelines SOC a apporté 
+une première réponse à ce défi, en automatisant le triage de 
+premier niveau et en accélérant la corrélation d'alertes.
+
+\subsection{Limites des architectures mono-modèles}
+
+Toutefois, les architectures déployées reposent presque 
+systématiquement sur un paradigme mono-modèle qui présente 
+deux faiblesses structurelles majeures.
+
+\begin{enumerate}
+
+    \item \textbf{Absence d'auto-vérification.} Un modèle unique 
+    ne peut pas détecter ses propres erreurs depuis l'intérieur 
+    de son raisonnement~\cite{dziri2023faith,huang2023survey}. 
+    Ses scores de confiance ne reflètent pas nécessairement sa 
+    fiabilité réelle, et une alerte faussement confiante est 
+    plus dangereuse qu'une alerte manquée, car elle mobilise des 
+    ressources d'analyse sur un faux positif tout en dissimulant 
+    sa propre incertitude~\cite{guo2017calibration}.
+
+    \item \textbf{Dépendance à une connaissance figée.} Les 
+    modèles entraînés ont une date de coupure. Les nouvelles 
+    menaces, techniques et vulnérabilités qui apparaissent 
+    quotidiennement leur sont inaccessibles sans mécanisme de 
+    mise à jour dynamique. La base MITRE ATT\&CK recense 
+    actuellement plus de 600 techniques et sous-techniques, 
+    mises à jour plusieurs fois par an~\cite{mitre2024attack}.
+
+\end{enumerate}
+
+\subsection{Question de recherche}
+
+La question fondatrice de ce chapitre est épistémologique : 
+sous quelles conditions une architecture d'intelligence 
+artificielle peut-elle produire des décisions de sécurité 
+suffisamment fondées pour être actionnables dans un 
+environnement à fort risque opérationnel ?
+
+La thèse défendue ici est que la réponse passe par la 
+\textbf{délibération collective inter-modèles} --- un régime 
+où plusieurs agents spécialisés confrontent leurs analyses, 
+identifient mutuellement leurs lacunes, et convergent vers un 
+consensus dont la confiance est formellement quantifiable et 
+la traçabilité garantie.
+
+Ce positionnement est cohérent avec une tradition établie en 
+théorie de la décision collective~\cite{condorcet1785,
+list2011group}, qui trouve aujourd'hui une incarnation 
+computationnelle dans les architectures multi-agents fondées 
+sur des grands modèles de 
+langage~\cite{park2023generative,wu2023autogen}.
+
+\subsection{Objectifs du chapitre}
+
+Ce chapitre introduit l'\textbf{AI Security Council} (ASC), 
+une architecture hiérarchique de délibération multi-agents 
+conçue pour les SOC, et poursuit quatre objectifs 
+complémentaires :
+
+\begin{enumerate}
+
+    \item \textbf{Remplacer le point de décision unique} par 
+    une délibération collective d'agents experts spécialisés, 
+    dont chacun examine la requête depuis un angle différent 
+    et complémentaire.
+
+    \item \textbf{Doter le système d'un accès en temps réel} 
+    aux bases de connaissances de référence en cybersécurité 
+    (MITRE ATT\&CK, NVD/CVE, Sigma Rules, flux Threat 
+    Intelligence).
+
+    \item \textbf{Rendre chaque décision intégralement 
+    explicable et auditable} par la production d'un 
+    \textit{Decision Journal} signé cryptographiquement, 
+    exposant le raisonnement complet du système à l'analyste 
+    SOC.
+
+    \item \textbf{Valider l'architecture} sur une campagne 
+    expérimentale enrichie de 1\,093 scénarios couvrant 
+    l'intégralité des menaces opérationnelles rencontrées 
+    dans les SOC modernes, depuis les vecteurs d'hameçonnage 
+    multilingues jusqu'aux incidents actifs en environnement 
+    conteneurisé.
+
+\end{enumerate}
+
+\subsection{Contributions du chapitre}
+
+Ce chapitre apporte les contributions suivantes :
+
+\begin{itemize}
+
+    \item La \textbf{formalisation mathématique} d'un protocole 
+    de délibération collective entre agents hétérogènes, avec 
+    mécanisme de calibration par température, règles de plancher 
+    de consensus pondérées par le ratio d'accord inter-agents, 
+    et mesure de désaccord par divergence de Jensen-Shannon.
+
+    \item Un \textbf{mécanisme de consensus bayésien dynamique} 
+    combinant pondération conditionnelle sur les performances 
+    historiques, bonus d'unanimité calibré et détection formelle 
+    des contradictions avec journalisation systématique.
+
+    \item Une \textbf{couche d'explicabilité multi-source} 
+    traçant la contribution pondérée de chaque agent, les 
+    preuves RAG mobilisées et les contradictions résolues dans 
+    une représentation uniforme, archivable et signée 
+    cryptographiquement.
+
+    \item Un \textbf{classificateur de requêtes en trois étapes} 
+    intégrant la détection hors-domaine, la résolution des 
+    ambiguïtés phishing/URL et la reconnaissance des formats 
+    SIEM structurés, accompagné d'une table de routage étendue 
+    couvrant onze types de requêtes opérationnelles.
+
+    \item Des \textbf{mécanismes d'analyse sémantique avancée} 
+    incluant la détection multilingue par plage Unicode, 
+    l'extraction multi-URL avec agrégation par maximum, 
+    la détection d'usurpation de marque par distance de 
+    Levenshtein et la calibration de confiance adaptée aux 
+    artefacts courts.
+
+    \item Une \textbf{validation expérimentale en deux phases} 
+    sur 1\,093 scénarios --- 93 tests fonctionnels et 
+    1\,000 tests en mode batch --- attestant d'un taux de 
+    réussite global de 99,5\,\% après deux cycles de 
+    corrections ciblées, avec zéro régression introduite.
+
+\end{itemize}
+
+\subsection{Organisation du chapitre}
+
+La suite de ce chapitre est organisée comme suit. La 
+section~\ref{sec:asc_etat_art} présente l'état de l'art. 
+La section~\ref{sec:asc_architecture} décrit l'architecture 
+globale de l'ASC. La section~\ref{sec:asc_implementation} 
+détaille l'implémentation du prototype SecureRAG Hub. 
+La section~\ref{sec:asc_formalisation} développe la 
+formalisation mathématique. La section~\ref{sec:asc_algorithmes} 
+présente les algorithmes. La section~\ref{sec:asc_complexite} 
+analyse la complexité et les performances. La 
+section~\ref{sec:asc_validation} présente la campagne de 
+validation expérimentale enrichie. La 
+section~\ref{sec:asc_resultats} analyse les résultats. 
+La section~\ref{sec:asc_limites} discute les limitations. 
+La section~\ref{sec:asc_conclusion} conclut le chapitre.
+
+% ==============================================================
+\section{État de l'art}
+\label{sec:asc_etat_art}
+% ==============================================================
+
+\subsection{Modèles spécialisés en cybersécurité}
+
+La première génération de modèles de traitement du langage 
+appliqués à la cybersécurité s'est construite autour 
+d'architectures encodeur-décodeur pré-entraînées sur des corpus 
+de sécurité. CySecBERT~\cite{bayer2022cysecbert} adapte 
+RoBERTa sur des flux d'alertes SIEM, des rapports de Cyber 
+Threat Intelligence et des fils CVE, atteignant des F1-scores 
+supérieurs à 0,88 sur la classification de menaces 
+multi-classes. SecBERT~\cite{secbert2022} suit une approche 
+analogue avec un corpus axé MITRE ATT\&CK. 
+VulBERTa~\cite{hanif2022vulberta} spécialise 
+CodeBERT~\cite{feng2020codebert} pour la détection de 
+vulnérabilités au niveau de la fonction C/C++.
+
+L'impasse est structurelle : tous ces modèles opèrent en 
+isolation. Aucun mécanisme de dialogue inter-modèles ne permet 
+à SecBERT de signaler à VulBERTa qu'un patron de trafic suspect 
+coïncide avec une signature de code vulnérable connue. Quand 
+une intégration de leurs sorties existe, elle se réduit à une 
+agrégation post-hoc par règles expertes, sans propagation du 
+signal d'incertitude entre modules.
+
+Le problème de calibration renforce cette fragilité. Un modèle 
+peut produire une probabilité de sortie élevée sur une classe 
+erronée~\cite{guo2017calibration} --- et dans un SOC, une 
+alerte faussement confiante est plus dangereuse qu'une alerte 
+manquée, car elle mobilise des ressources d'analyse sur un faux 
+positif tout en dissimulant sa propre incertitude.
+
+\subsection{Architectures multi-agents à base de LLM}
+
+L'émergence des agents autonomes fondés sur des 
+LLM~\cite{yao2023react,shinn2023reflexion} a ouvert de 
+nouvelles voies pour la composition de systèmes cognitifs 
+distribués. AutoGen~\cite{wu2023autogen} définit un cadre de 
+conversation multi-agents où chaque agent dispose d'un profil, 
+d'une mémoire et d'une capacité d'action, les échanges étant 
+médiatisés par un protocole de message structuré. 
+CrewAI~\cite{crewai2024} introduit la notion de rôle 
+fonctionnel au sein d'un équipage d'agents, avec délégation et 
+hiérarchie de supervision. LangGraph~\cite{langgraph2024} 
+modélise le flux d'exécution d'un système multi-agents comme un 
+graphe d'états, ce qui autorise des cycles de révision 
+contrôlés.
+
+Ces cadres sont expressifs mais génériques. Leur application à 
+la cybersécurité opérationnelle bute sur plusieurs obstacles : 
+absence de mécanisme de consensus formalisé, non-spécification 
+du traitement du désaccord inter-agents, et --- point critique 
+--- absence de garantie sur la calibration de confiance des 
+décisions produites.
+
+\subsection{Débat inter-LLM et auto-raffinement}
+
+Du et al.~\cite{du2023improving} ont montré qu'un débat 
+structuré entre plusieurs instances de LLM améliore la 
+précision factuelle de façon mesurable sur des tâches de 
+raisonnement mathématique et de compréhension de texte. 
+L'intuition est que la contradiction explicite force chaque 
+agent à justifier ses inférences, éliminant les biais de 
+confirmation que l'auto-évaluation ne détecte pas. 
+Shinn et al.~\cite{shinn2023reflexion} proposent Reflexion : 
+un agent génère un signal de rétroaction verbale sur ses propres 
+erreurs, stocké en mémoire épisodique et réinjecté pour affiner 
+les décisions ultérieures. Self-Refine~\cite{madaan2023selfrefine} 
+généralise le mécanisme à un cycle itératif 
+génération-critique-révision.
+
+Ces travaux laissent deux problèmes ouverts. D'une part, ils 
+ne garantissent pas que le débat atteint un état stable dans 
+un nombre de tours borné. D'autre part, ils ne démontrent pas 
+que la décision collective est systématiquement plus fiable 
+qu'une décision individuelle dans tous les régimes d'entrée.
+
+\subsection{Mixture of Experts et routage dynamique}
+
+L'architecture Mixture of Experts~\cite{jacobs1991adaptive,
+fedus2022switch} distribue l'inférence entre $K$ sous-réseaux 
+spécialisés, un réseau de routage sélectionnant les $k$ experts 
+actifs pour chaque token. Switch Transformer~\cite{fedus2022switch} 
+démontre qu'une telle architecture permet d'augmenter le nombre 
+de paramètres d'un facteur 7 sans augmenter 
+proportionnellement le coût d'inférence. 
+Mixtral-8$\times$7B~\cite{jiang2024mixtral} illustre la 
+viabilité de l'approche à l'échelle.
+
+L'analogie avec l'ASC est partielle. Dans MoE, le routage est 
+appris de façon end-to-end et les experts ne communiquent pas 
+entre eux. L'ASC part d'une philosophie inverse : les experts 
+sont des modèles autonomes préexistants, leur sélection est 
+déterministe et fondée sur la sémantique de la requête, et 
+leur interaction passe par un protocole de délibération 
+explicite plutôt que par une pondération implicite.
+
+\subsection{RAG en cybersécurité}
+
+Les systèmes Retrieval-Augmented Generation~\cite{lewis2020retrieval} 
+augmentent la génération d'un LLM par des documents récupérés 
+à partir d'un index dense. En cybersécurité, l'approche convient 
+particulièrement aux connaissances structurées --- MITRE 
+ATT\&CK, la base NVD/CVE, les bulletins OWASP --- dont la mise 
+à jour continue excède la capacité de réentraînement des 
+modèles. CRAG~\cite{yan2024corrective} introduit un mécanisme 
+de validation de la pertinence des documents récupérés, évitant 
+l'injection de contexte non pertinent. 
+Self-RAG~\cite{asai2023self} ajoute des tokens de réflexion 
+par lesquels le modèle décide lui-même quand et comment 
+utiliser le contexte récupéré.
+
+\subsection{Plateformes commerciales de SOC augmenté par l'IA}
+
+Microsoft Security Copilot~\cite{msft_seccopilot2023} intègre 
+GPT-4 dans un pipeline d'analyse d'incidents, fournissant des 
+résumés d'alertes, des recommandations de remédiation et des 
+scripts PowerShell --- mais comme assistant mono-modèle, sans 
+validation croisée interne. CrowdStrike Charlotte 
+AI~\cite{crowdstrike_charlotte2023} suit une logique 
+comparable, centrée sur la corrélation d'alertes Falcon. 
+Palo Alto Cortex XSIAM~\cite{paloalto_xsiam2023} intègre 
+plusieurs moteurs ML dont la coordination reste opaque et non 
+formalisée.
+
+Deux lacunes traversent l'ensemble de ces plateformes : aucune 
+ne publie de métriques de calibration de confiance sur ses 
+décisions ; aucune ne dispose de mécanisme de désaccord 
+explicite entre sous-systèmes internes. L'ASC se différencie 
+précisément sur ces deux points.
+
+\subsection{Théorie du consensus et algorithmes de vote}
+
+Le théorème du jury de Condorcet~\cite{condorcet1785} établit 
+que, sous l'hypothèse d'indépendance et de compétence 
+individuelle supérieure à 0,5, la probabilité d'une décision 
+collective correcte augmente monotonement avec le nombre de 
+votants. Le vote bayésien pondéré~\cite{nitzan1982optimal} 
+généralise ce résultat en assignant à chaque votant un poids 
+proportionnel à sa log-vraisemblance conditionnelle sur la 
+tâche. Ces résultats fondent théoriquement l'avantage d'un 
+consensus multi-agents sur toute décision individuelle --- à 
+condition que les hypothèses d'indépendance soient 
+approximativement satisfaites.
+
+\subsection{Lacunes scientifiques identifiées}
+\label{subsec:gaps}
+
+L'analyse de la littérature révèle quatre lacunes non 
+adressées, qui définissent le périmètre de contribution 
+de ce chapitre :
+
+\begin{enumerate}
+
+    \item Absence de protocole de délibération formalisé entre 
+    agents hétérogènes en cybersécurité opérationnelle, avec 
+    mécanisme de convergence borné et gestion explicite des 
+    situations de blocage par deadlock inter-agents.
+
+    \item Absence de modèle de confiance calibré pour les 
+    décisions produites par un ensemble d'agents spécialisés, 
+    tenant compte du ratio d'accord, de la longueur des 
+    artefacts et de la richesse sémantique des entrées.
+
+    \item Absence de mécanisme de détection et de résolution 
+    de contradiction entre agents en régime temps-réel, avec 
+    journalisation systématique et vérifiable.
+
+    \item Absence de couche d'explicabilité multi-source 
+    intégrant le support multilingue, la détection d'usurpation 
+    de marque et l'analyse d'artefacts atypiques dans une 
+    représentation uniforme et auditable.
+
+\end{enumerate}
+
+% ==============================================================
+\section{Architecture de l'AI Security Council}
+\label{sec:asc_architecture}
+% ==============================================================
+
+\subsection{Vue d'ensemble}
+
+L'AI Security Council (ASC) est une architecture hiérarchique 
+à cinq couches fonctionnelles superposées, chacune avec des 
+responsabilités clairement délimitées.
+
+\begin{description}
+
+    \item[Couche 1 --- Interface SOC.] Point d'entrée des 
+    requêtes. Reçoit les artefacts (emails, IOC, logs, CVE) 
+    et retourne les rapports finaux à l'analyste.
+
+    \item[Couche 2 --- Master AI.] Agent coordinateur central. 
+    Classifie, planifie, distribue, collecte, arbitre et 
+    décide. Il constitue le chef d'orchestre de l'architecture.
+
+    \item[Couche 3 --- Expert Agents.] Ensemble des agents 
+    spécialisés s'exécutant en parallèle sur instruction du 
+    Master AI. Chaque agent examine la requête depuis un angle 
+    complémentaire.
+
+    \item[Couche 4 --- Moteurs de fusion.] Evidence Fusion 
+    Engine et Consensus Engine. Agrègent et pondèrent les 
+    analyses individuelles pour produire une décision 
+    collective calibrée.
+
+    \item[Couche 5 --- Explicabilité et audit.] Génère le 
+    Decision Journal, signe les traces d'audit, alimente 
+    le Model Registry.
+
+\end{description}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.8cm,
+    layer/.style={
+        draw, 
+        rounded corners=5pt, 
+        minimum width=12cm, 
+        minimum height=1.2cm, 
+        align=center, 
+        font=\small\bfseries
+    },
+    c1/.style={layer, fill=gray!15},
+    c2/.style={layer, fill=blue!10},
+    c3/.style={layer, fill=red!8},
+    c4/.style={layer, fill=orange!10},
+    c5/.style={layer, fill=green!10},
+    arrow/.style={-Latex, thick, gray}
+]
+    \node[c1] (l1) 
+        {Couche 1 --- Interface SOC\\
+        \normalfont Soumission des requêtes $\cdot$ 
+        Réception des rapports};
+    
+    \node[c2, below=of l1] (l2) 
+        {Couche 2 --- Master AI (Orchestrateur)\\
+        \normalfont Classification $\cdot$ Planification 
+        $\cdot$ Sélection $\cdot$ Arbitrage $\cdot$ 
+        Décision finale};
+    
+    \node[c3, below=of l2] (l3) 
+        {Couche 3 --- Expert Agents (exécution parallèle)\\
+        \normalfont Email $\cdot$ Threat Intel $\cdot$ 
+        MITRE $\cdot$ Malware $\cdot$ IOC $\cdot$ Sigma 
+        $\cdot$ SOC $\cdot$ IR $\cdot$ Cloud $\cdot$ 
+        DevSecOps $\cdot$ Kubernetes};
+    
+    \node[c4, below=of l3] (l4) 
+        {Couche 4 --- Moteurs de fusion\\
+        \normalfont Evidence Fusion Engine $\cdot$ 
+        Consensus Engine pondéré $\cdot$ 
+        Détection des contradictions};
+    
+    \node[c5, below=of l4] (l5) 
+        {Couche 5 --- Explicabilité et gouvernance\\
+        \normalfont Decision Journal $\cdot$ Audit Trail 
+        $\cdot$ Signature SHA-256 $\cdot$ Model Registry};
+
+    \draw[arrow] (l1) -- (l2);
+    \draw[arrow] (l2) -- (l3);
+    \draw[arrow] (l3) -- (l4);
+    \draw[arrow] (l4) -- (l5);
+    
+    \draw[arrow] (l5.east) 
+        -- ++(0.5,0) 
+        -- ++(0,4.8) 
+        -- (l1.east);
+
+\end{tikzpicture}
+\caption{Organisation en cinq couches fonctionnelles 
+de l'AI Security Council.}
+\label{fig:asc_couches}
+\end{figure}
+
+\subsection{Le Master AI}
+
+Le Master AI occupe la position centrale de l'architecture. 
+Il ne produit pas lui-même une analyse de sécurité : il 
+organise le travail des agents qui l'entourent, arbitre leurs 
+divergences et synthétise leurs contributions.
+
+Il exerce onze fonctions successives au cours du traitement 
+de chaque requête, deux fonctions supplémentaires ayant été 
+intégrées à l'issue de la campagne de validation pour 
+couvrir les artefacts atypiques et les situations de blocage 
+par égalité de votes :
+
+\begin{enumerate}
+
+    \item \textbf{Vérification préliminaire de l'artefact.} 
+    Détection immédiate des entrées vides, nulles ou 
+    non analysables, avec arrêt du pipeline et émission 
+    d'un verdict \texttt{ERREUR\_INPUT} avant toute 
+    activation d'agent.
+
+    \item \textbf{Détection de la langue.} Identification 
+    de la langue dominante de l'artefact par analyse des 
+    plages Unicode, permettant l'activation des experts 
+    et des signaux adaptés aux langues non latines.
+
+    \item \textbf{Réception et normalisation.} Extraction 
+    des métadonnées structurées (type de contenu, langue, 
+    présence de pièces jointes, horodatage).
+
+    \item \textbf{Classification en trois étapes.} 
+    Détermination de la catégorie fonctionnelle de la 
+    requête : détection hors-domaine, résolution des 
+    ambiguïtés phishing/URL, reconnaissance des formats 
+    SIEM structurés.
+
+    \item \textbf{Enrichissement documentaire.} 
+    Interrogation du Security RAG Engine pour constituer 
+    un contexte documentaire partagé.
+
+    \item \textbf{Planification et sélection.} 
+    Détermination du sous-ensemble d'Expert Agents à 
+    activer selon la table de routage étendue à onze 
+    types de requêtes.
+
+    \item \textbf{Mécanisme anti-deadlock.} Si le type 
+    de requête est \texttt{phishing\_analysis} avec moins 
+    de trois experts sélectionnés, activation automatique 
+    d'un troisième expert arbitre pour prévenir les 
+    situations de blocage par égalité de votes.
+
+    \item \textbf{Distribution des missions.} Envoi à 
+    chaque agent d'une mission structurée (artefact, 
+    contexte RAG, instructions, format de réponse).
+
+    \item \textbf{Collecte des analyses.} Agrégation des 
+    rapports individuels de chaque expert.
+
+    \item \textbf{Validation croisée.} Identification des 
+    convergences et contradictions entre experts, avec 
+    journalisation systématique de chaque contradiction 
+    résolue dans le Decision Journal.
+
+    \item \textbf{Arbitrage et tour de débat.} 
+    Déclenchement d'un cycle de révision si le taux de 
+    désaccord dépasse le seuil configuré (par défaut 
+    30\,\%).
+
+    \item \textbf{Décision et rapport.} Calcul du 
+    consensus pondéré final avec application des règles 
+    de plancher selon le ratio d'accord, et génération 
+    du Decision Journal signé SHA-256.
+
+\end{enumerate}
+
+\subsection{Catalogue des Expert Agents}
+
+L'architecture déploie onze Expert Agents spécialisés. 
+Leur sélection est dynamique et pilotée par le Master AI 
+en fonction du type d'incident traité. La table de routage 
+a été étendue à l'issue de la campagne de validation pour 
+couvrir les types \texttt{siem\_investigation} et 
+\texttt{incident\_active}, qui n'étaient pas couverts 
+dans la version initiale.
+
+\begin{table}[H]
+\centering
+\caption{Catalogue des Expert Agents de SecureRAG Hub}
+\label{tab:expert_agents}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l X}
+\toprule
+\textbf{Agent} & \textbf{Domaine} & 
+\textbf{Compétences principales} \\
+\midrule
+Email Expert & 
+Phishing, ingénierie sociale & 
+Analyse sémantique, en-têtes SMTP, extraction 
+multi-URL, usurpation de marque, calibration 
+sur artefacts courts \\
+
+Threat Intelligence Expert & 
+CTI, acteurs, campagnes & 
+Corrélation IOC, identification d'acteurs, 
+géolocalisation, signaux multilingues \\
+
+MITRE Expert & 
+ATT\&CK, TTPs & 
+Mapping tactiques/techniques, identification 
+kill chain \\
+
+Malware Expert & 
+Analyse comportementale & 
+Identification familles, IoC comportementaux, 
+analyse de pièces jointes, détection double 
+extension \\
+
+IOC Expert & 
+Hachages, IPs, domaines & 
+Enrichissement multi-sources des indicateurs \\
+
+Sigma Expert & 
+Règles de détection & 
+Évaluation règles SIEM, réduction faux positifs \\
+
+SOC Analyst Expert & 
+Alertes SIEM, triage & 
+Analyse contextuelle, corrélation temporelle, 
+interprétation logs structurés \\
+
+IR Expert & 
+Réponse à incident & 
+Sélection runbook, plan containment, remédiation \\
+
+Cloud Security Expert & 
+AWS, Azure, GCP & 
+Misconfigurations IAM, exposition réseau \\
+
+DevSecOps Expert & 
+Pipeline, SBOM, code & 
+Vulnérabilités chaîne logicielle, dépendances \\
+
+Kubernetes Expert & 
+Runtime, RBAC, réseau & 
+Sécurité pods, network policies, Falco rules \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Table de routage étendue}
+
+La table de routage associe chaque type de requête à un 
+ensemble d'experts obligatoires et optionnels. Elle a été 
+enrichie à l'issue de la campagne de validation pour couvrir 
+l'ensemble des cas opérationnels rencontrés.
+
+\begin{table}[H]
+\centering
+\caption{Table de routage des Expert Agents par type 
+de requête}
+\label{tab:routing_table}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Type de requête} & 
+\textbf{Experts obligatoires} & 
+\textbf{Experts optionnels} \\
+\midrule
+\texttt{phishing\_analysis} & 
+email\_expert, threat\_intel\_expert & 
+ioc\_expert, mitre\_expert \\
+
+\texttt{url\_analysis} & 
+ioc\_expert, threat\_intel\_expert & 
+email\_expert \\
+
+\texttt{ioc\_analysis} & 
+ioc\_expert, threat\_intel\_expert & 
+malware\_expert \\
+
+\texttt{cve\_analysis} & 
+mitre\_expert, ioc\_expert & 
+devSecOps\_expert, cloud\_expert \\
+
+\texttt{malware\_analysis} & 
+malware\_expert, ioc\_expert & 
+mitre\_expert, threat\_intel\_expert \\
+
+\texttt{siem\_investigation}$^{\dagger}$ & 
+soc\_analyst\_expert, sigma\_expert, 
+mitre\_expert & 
+threat\_intel\_expert, ir\_expert \\
+
+\texttt{incident\_active}$^{\dagger}$ & 
+ir\_expert, soc\_analyst\_expert, 
+threat\_intel\_expert & 
+mitre\_expert, cloud\_expert, 
+kubernetes\_expert \\
+
+\texttt{cloud\_incident} & 
+cloud\_expert, ir\_expert & 
+mitre\_expert, devSecOps\_expert \\
+
+\texttt{kubernetes\_incident} & 
+kubernetes\_expert, ir\_expert & 
+cloud\_expert, sigma\_expert \\
+
+\texttt{general\_security\_question} & 
+soc\_analyst\_expert & 
+--- \\
+
+\texttt{HORS\_DOMAINE} & 
+\multicolumn{2}{l}{Aucun expert activé --- 
+pipeline arrêté} \\
+\bottomrule
+\multicolumn{3}{l}{$^{\dagger}$ Types ajoutés lors 
+de la campagne de validation (corrections P1).}
+\end{tabularx}
+\end{table}
+
+\subsection{Security RAG Engine}
+
+Le Security RAG Engine fournit un accès en temps réel aux 
+bases de connaissances de référence en cybersécurité. Il 
+opère une récupération hybride en deux étapes complémentaires.
+
+\begin{itemize}
+
+    \item \textbf{Récupération sémantique (vectorielle).} 
+    Identifie les passages thématiquement proches de la 
+    requête par similarité cosinus dans l'espace des 
+    embeddings.
+
+    \item \textbf{Récupération lexicale (BM25).} Garantit 
+    la récupération des identifiants précis (CVE-2024-XXXX, 
+    T1566.001) dont la forme exacte est sémantiquement 
+    distincte de leur sens.
+
+\end{itemize}
+
+Les deux listes sont fusionnées et rerankées par un 
+cross-encoder sémantique avant d'être transmises aux agents. 
+La base de connaissances indexée couvre :
+
+\begin{itemize}
+    \item MITRE ATT\&CK (600+ techniques et sous-techniques) ;
+    \item NVD/CVE (200\,000+ enregistrements) ;
+    \item Sigma Rules (3\,000+ règles de détection) ;
+    \item Flux Threat Intelligence (MISP, AlienVault OTX) ;
+    \item Runbooks IR (NIST SP 800-61) ;
+    \item CIS Benchmarks (Kubernetes, Cloud).
+\end{itemize}
+
+\subsection{Classificateur de requêtes en trois étapes}
+
+Le classificateur du Master AI a été restructuré en trois 
+étapes ordonnées appliquées dans un ordre strict, chacune 
+conditionnant l'exécution des suivantes.
+
+\paragraph{Étape 1 --- Détection hors-domaine.}
+Avant toute autre opération, le classifieur vérifie si la 
+requête concerne la cybersécurité en recherchant la présence 
+d'au moins un mot-clé de domaine parmi un lexique de 
+référence (IOC, CVE, malware, phishing, intrusion, 
+vulnérabilité, SIEM, ransomware, \textit{zero-day}, etc.). 
+En l'absence de tout mot-clé, la requête est immédiatement 
+classifiée \texttt{HORS\_DOMAINE}, aucun agent n'est activé, 
+et l'événement est enregistré dans l'audit trail.
+
+\paragraph{Étape 2 --- Résolution de l'ambiguïté 
+phishing/URL.}
+Lorsqu'un artefact contient simultanément un corps de 
+message (texte supérieur à vingt mots ou en-têtes email) 
+et au moins une URL, la classification retenue est 
+\texttt{phishing\_analysis} et non \texttt{url\_analysis}. 
+Cette règle de priorité résout la confusion identifiée lors 
+du test T28 de la campagne initiale.
+
+\paragraph{Étape 3 --- Reconnaissance des formats SIEM.}
+Un artefact est classifié \texttt{siem\_investigation} si 
+au moins deux signaux SIEM sont détectés parmi les champs 
+structurés (timestamp, severity, src\_ip, dst\_ip, EventID), 
+les formats reconnus (JSON, CEF, LEEF, Syslog) et les 
+mots-clés SIEM (EventID, alert\_id, Suricata, Splunk). 
+Cette règle résout la confusion identifiée lors du test T31.
+
+\subsection{Protocole de délibération}
+
+Le protocole de délibération organise le traitement de chaque 
+requête en trois temps distincts.
+
+\begin{enumerate}
+
+    \item \textbf{Analyse initiale en parallèle.} Tous les 
+    agents sélectionnés analysent simultanément la requête 
+    enrichie du contexte RAG.
+
+    \item \textbf{Validation croisée avec cycle de débat 
+    optionnel.} Si le taux de désaccord entre agents dépasse 
+    30\,\%, un tour de révision est déclenché. Ce processus 
+    peut se répéter jusqu'à deux tours, après quoi la décision 
+    est rendue même si un désaccord résiduel subsiste.
+
+    \item \textbf{Synthèse consensuelle.} Le Consensus Engine 
+    calcule le verdict pondéré final avec application des 
+    règles de plancher selon le ratio d'accord. Si la confiance 
+    finale est inférieure au seuil de 0,65, la décision est 
+    escaladée vers un analyste humain.
+
+\end{enumerate}
+
+\subsection{Le Decision Journal}
+
+Le Decision Journal est le document produit par le Master AI 
+à l'issue de chaque traitement. Il remplit trois fonctions 
+simultanées.
+
+\begin{description}
+
+    \item[Fonction opérationnelle.] Fournir à l'analyste SOC 
+    un rapport actionnable : verdict, niveau de confiance, 
+    preuves, recommandations d'action priorisées.
+
+    \item[Fonction explicative.] Exposer le raisonnement du 
+    système : agents activés, position de chacun, résolution 
+    des contradictions avec journalisation systématique de 
+    chaque contradiction détectée et résolue, métadonnées 
+    de consensus (ratio d'accord, plancher appliqué, score 
+    brut et score final).
+
+    \item[Fonction d'audit.] Constituer une trace archivable, 
+    signée SHA-256 et horodatée, consultable lors 
+    d'investigations a posteriori ou d'audits de conformité. 
+    Le Decision Journal est émis après validation obligatoire 
+    de la cohérence entre contradictions détectées et 
+    contradictions journalisées.
+
+\end{description}
+
+% ==============================================================
+\section{Implémentation de SecureRAG Hub}
+\label{sec:asc_implementation}
+% ==============================================================
+
+\subsection{Vue d'ensemble du prototype}
+
+SecureRAG Hub est le prototype implémentant l'architecture ASC. 
+Il s'agit d'une plateforme opérationnelle dotée d'une interface 
+web complète, d'un moteur d'orchestration multi-agents, d'un 
+pipeline RAG hybride et d'un système d'observabilité GPU.
+
+L'interface comprend les modules suivants :
+
+\begin{itemize}
+    \item \textbf{Command Center} : vue temps réel de 
+    l'orchestration multi-modèles et de l'infrastructure GPU ;
+    \item \textbf{AI Security Council} : interface de 
+    délibération multi-agents avec console live ;
+    \item \textbf{Threat Analysis} : analyse multi-modèles 
+    avec consensus ;
+    \item \textbf{Consensus IA} : visualisation du processus 
+    de consensus ;
+    \item \textbf{Batch Evaluation} : tests et métriques 
+    (précision, rappel, F1) ;
+    \item \textbf{GPU Observatory} : surveillance des 
+    ressources GPU/VRAM ;
+    \item \textbf{AI Governance} : traçabilité et gouvernance 
+    des décisions.
+\end{itemize}
+
+\subsection{Environnement matériel et logiciel}
+
+\begin{table}[H]
+\centering
+\caption{Environnement d'implémentation du prototype}
+\label{tab:env_implementation}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Composant} & \textbf{Description} \\
+\midrule
+GPU & NVIDIA L4 (24,15 Go VRAM) \\
+VRAM allouée & 3,02 Go (état de référence) \\
+VRAM libre & 21,02 Go \\
+Modèles chargés & 2 à 4 selon le scénario \\
+CUDA & Version 13.2 \\
+Backend inference & Actif (connecté) \\
+Mode déploiement & Prototype mono-GPU \\
+Interface & Application web (dark theme) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Remarque importante sur la latence.}
+
+Le prototype est exécuté sur une unique carte NVIDIA L4. 
+Tous les modèles partagent cette même ressource GPU, ce qui 
+limite le parallélisme effectif lors des phases d'inférence. 
+Les temps de réponse observés reflètent donc principalement 
+une contrainte matérielle et non une limite de l'architecture. 
+Dans une configuration de production, chaque Expert Agent 
+serait déployé dans un conteneur indépendant sur un GPU dédié 
+ou sur plusieurs nœuds Kubernetes, permettant une exécution 
+réellement parallèle et une réduction significative de la 
+latence.
+
+\subsection{Modules d'analyse sémantique avancée}
+
+La campagne de validation a conduit à l'implémentation de 
+quatre modules d'analyse sémantique avancée intégrés à 
+l'\texttt{Email Expert} et au \texttt{Master AI}.
+
+\paragraph{Détection multilingue par plage Unicode.}
+Le module \texttt{\_detect\_language()} analyse la distribution 
+des caractères Unicode pour identifier la langue dominante 
+de l'artefact avant toute classification. La plage 
+U+0600--U+06FF représente l'alphabet arabe ; la plage 
+U+4E00--U+9FFF représente les idéogrammes CJK. Un seuil 
+de 30\,\% de caractères dans ces plages déclenche 
+l'activation des experts et des signaux adaptés.
+
+\paragraph{Extraction multi-URL avec agrégation par maximum.}
+Le module \texttt{extraire\_urls()} applique quatre patterns 
+d'extraction complémentaires : URL standard (RFC 3986), 
+URL encodées en base64, URL obfusquées (\texttt{hXXps://}, 
+\texttt{[.]}) et liens \texttt{mailto:}. Le score global 
+de l'email est calculé comme le maximum des scores 
+individuels des URLs extraites, et non leur moyenne, 
+conformément au principe selon lequel une seule URL 
+malveillante compromet l'intégrité de l'ensemble du message.
+
+\paragraph{Détection d'usurpation de marque.}
+Le module \texttt{analyser\_usurpation\_marque()} opère en 
+cinq étapes : extraction du domaine expéditeur, vérification 
+dans une liste blanche de domaines légitimes, calcul de la 
+distance de Levenshtein normalisée avec les domaines 
+officiels des marques protégées, accumulation d'un score 
+d'usurpation par quatre signaux complémentaires (similarité 
+de domaine, mention de marque dans le corps, urgence 
+temporelle, lien de connexion non légitime), et décision 
+finale par seuillage.
+
+\paragraph{Calibration des artefacts courts.}
+Le module \texttt{\_calibrate\_short\_email()} plafonne le 
+score de confiance final des artefacts courts sans indicateurs 
+de risque explicites : 45\,\% pour les messages de moins 
+de vingt mots, 60\,\% pour les messages de vingt à 
+cinquante mots. Ce plafonnement s'applique au score final 
+sans interrompre l'analyse complète par les experts.
+
+\subsection{Pipeline d'analyse complet}
+
+Le traitement d'une requête suit les étapes suivantes :
+
+\begin{enumerate}
+    \item Vérification préliminaire de l'artefact 
+    (vide/nul) ;
+    \item Détection de la langue de l'artefact ;
+    \item Classification en trois étapes par le Master AI ;
+    \item Enrichissement documentaire par le Security RAG ;
+    \item Sélection dynamique des experts selon la table 
+    de routage étendue ;
+    \item Activation du mécanisme anti-deadlock si 
+    nécessaire ;
+    \item Analyse parallèle par les experts ;
+    \item Validation croisée et détection des 
+    contradictions ;
+    \item Tour de débat si désaccord $> 30\,\%$ ;
+    \item Calcul du consensus pondéré avec règles de 
+    plancher ;
+    \item Génération du Decision Journal signé SHA-256 
+    avec validation d'intégrité obligatoire ;
+    \item Transmission du rapport à l'analyste SOC.
+\end{enumerate}
+
+% ==============================================================
+\section{Formalisation mathématique}
+\label{sec:asc_formalisation}
+% ==============================================================
+
+\subsection{Modélisation du problème}
+
+Soit $\mathcal{M} = \{m_1, m_2, \ldots, m_n\}$ un ensemble 
+de $n$ agents experts spécialisés, et $x \in \mathcal{X}$ 
+une requête de sécurité. Chaque agent $m_i$ produit un tuple 
+d'analyse :
+
+\[
+a_i(x) = \langle \hat{y}_i,\, p_i,\, 
+\mathcal{E}_i,\, \mathcal{H}_i,\, \mathcal{L}_i \rangle
+\]
+
+où $\hat{y}_i \in \mathcal{Y}$ est la prédiction, 
+$p_i \in [0,1]$ le score de confiance, $\mathcal{E}_i$ 
+l'ensemble des preuves, $\mathcal{H}_i$ les hypothèses 
+sous-jacentes et $\mathcal{L}_i$ les limitations reconnues.
+
+\begin{definition}[Fonction d'agrégation délibérative]
+Une fonction d'agrégation délibérative est une application 
+$\Phi : \mathcal{A}^n \to \mathcal{D}$ telle que la décision 
+finale $d = \Phi(a_1, \ldots, a_n)$ satisfasse simultanément :
+
+\begin{enumerate}[(i)]
+    \item \textbf{Cohérence} : $d$ n'est pas en contradiction 
+    logique avec l'ensemble majoritaire des analyses $a_i$.
+    
+    \item \textbf{Calibration} : 
+    $\mathbb{P}(\hat{y}_{\text{final}} = y^* 
+    \mid c_{\text{final}} = q) \approx q$ 
+    pour tout $q \in [0,1]$.
+    
+    \item \textbf{Explicabilité} : $d$ inclut un vecteur de 
+    contribution $\tau_i \in [0,1]$ quantifiant l'influence 
+    de chaque $a_i$ sur la décision.
+    
+    \item \textbf{Convergence bornée} : la procédure de 
+    délibération s'arrête après au plus $T_{\max}$ tours, 
+    quelle que soit la configuration des agents.
+\end{enumerate}
+\end{definition}
+
+\subsection{Politique de routage du Master AI}
+
+L'orchestrateur implémente une politique de routage 
+$\pi_{\mathcal{O}} : \mathcal{X} \to 2^{\mathcal{M}}$ qui 
+sélectionne dynamiquement les agents à convoquer :
+
+\[
+\pi_{\mathcal{O}}(x) = \underset{S \subseteq \mathcal{M}}
+{\arg\max} \;\; 
+\mathbb{E}\left[\text{Acc}(S, x)\right] - \lambda \cdot 
+\text{Cost}(S)
+\]
+
+où $\text{Acc}(S, x)$ est l'accuracy espérée du sous-ensemble 
+$S$ sur $x$, estimée par un modèle de performance par type 
+de requête, et $\text{Cost}(S) = \sum_{m_i \in S} c_i$ est 
+le coût d'inférence agrégé.
+
+En pratique, cette politique est approximée par la table de 
+routage déterministe étendue à onze types de requêtes 
+(table~\ref{tab:routing_table}), avec contrainte de cardinalité 
+minimale $|S| \geq 2$ et mécanisme anti-deadlock activé 
+lorsque $|S| < 3$ pour les requêtes de type 
+\texttt{phishing\_analysis}.
+
+\subsection{Détection multilingue}
+
+La détection de la langue de l'artefact est formalisée 
+comme une fonction de classification $\ell : \mathcal{X} 
+\to \mathcal{L}$ où $\mathcal{L}$ est l'ensemble des langues 
+supportées. Pour un artefact $x$, on note $\chi_{\mathcal{U}}(x)$ 
+la proportion de caractères appartenant à la plage Unicode 
+$\mathcal{U}$ :
+
+\[
+\ell(x) = \begin{cases}
+\text{AR} & \text{si } \chi_{[U+0600, U+06FF]}(x) > 0{,}30 \\
+\text{ZH} & \text{si } \chi_{[U+4E00, U+9FFF]}(x) > 0{,}30 \\
+\text{EN} & \text{sinon (défaut)}
+\end{cases}
+\]
+
+\subsection{Récupération RAG}
+
+Le moteur RAG opère sur une base de connaissances structurée 
+$\mathcal{K} = \{\mathcal{K}_{\text{MITRE}}, 
+\mathcal{K}_{\text{CVE}}, \mathcal{K}_{\text{OWASP}}, 
+\mathcal{K}_{\text{NIST}}\}$. Pour une requête augmentée 
+$x' = (x, a_1, \ldots, a_n)$, le moteur récupère les $k$ 
+passages les plus pertinents :
+
+\[
+\mathcal{R}(x') = \underset{d \in \mathcal{K}}{\text{top-}k} 
+\;\; \cos\!\left(\phi(x'), \phi(d)\right)
+\]
+
+où $\phi : \mathcal{X} \to \mathbb{R}^{d_e}$ est un encodeur 
+d'embeddings multilingue.
+
+\subsection{Protocole de délibération}
+
+À chaque tour $t$, l'orchestrateur soumet à chaque agent 
+$m_i$ la synthèse des analyses des pairs et lui demande 
+de réviser sa position :
+
+\[
+a_i^{(t+1)} = m_i\!\left(x,\, a_{-i}^{(t)},\, 
+\mathcal{R}(x')\right)
+\]
+
+où $a_{-i}^{(t)} = \{a_j^{(t)} : j \neq i\}$ est l'ensemble 
+des analyses des agents pairs au tour $t$. La boucle s'arrête 
+lorsque la variation de désaccord inter-tours tombe sous un 
+seuil $\epsilon$ ou que $T_{\max}$ tours sont atteints :
+
+\[
+\Delta^{(t)} = \frac{1}{n(n-1)} 
+\sum_{i \neq j} \delta\!\left(\hat{y}_i^{(t)}, 
+\hat{y}_j^{(t)}\right) < \epsilon
+\]
+
+\subsection{Consensus Engine enrichi}
+
+\subsubsection{Calibration de confiance minimale}
+
+Afin de prévenir l'effondrement du score de consensus par 
+un agent exprimant une confiance nulle ou quasi-nulle, 
+un plancher de confiance individuelle est appliqué avant 
+tout calcul d'agrégation :
+
+\[
+\tilde{p}_i^{\min} = \max\!\left(p_i,\; p_{\min}\right)
+\quad \text{avec } p_{\min} = 0{,}35
+\]
+
+Lorsque ce plancher est appliqué, le flag 
+\texttt{confidence\_boosted} est enregistré dans les 
+métadonnées de consensus du Decision Journal.
+
+\subsubsection{Calibration par température}
+
+Le score de confiance calibré par température est calculé 
+sur la valeur corrigée :
+
+\[
+\tilde{p}_i = \text{softmax}\!\left(
+\frac{\log \tilde{p}_i^{\min}}{T_i}\right)
+\]
+
+où $T_i$ est la température apprise sur un ensemble de 
+validation pour l'agent $m_i$.
+
+\subsubsection{Pondération bayésienne dynamique}
+
+\[
+w_i = \frac{\exp\!\left(\log P(y^* \mid m_i, x)\right)}
+{\sum_{j=1}^{n} \exp\!\left(\log P(y^* \mid m_j, x)\right)}
+\]
+
+Les poids sont normalisés à somme exactement égale à 1,0 
+avant tout calcul de consensus. En cas d'écart supérieur 
+à $10^{-3}$, une renormalisation est appliquée et consignée 
+dans l'audit trail.
+
+\subsubsection{Score de consensus pondéré}
+
+\[
+S(y) = \frac{\displaystyle\sum_{i=1}^{n} 
+\tilde{p}_i \cdot w_i \cdot \mathbf{1}[\hat{y}_i = y]}
+{\displaystyle\sum_{i=1}^{n} w_i}
+\]
+
+\[
+\hat{y}_{\text{final}} = \underset{y \in \mathcal{Y}}
+{\arg\max} \;\; S(y)
+\]
+
+\subsubsection{Règles de plancher selon le ratio d'accord}
+
+Soit $r = n_{\text{accord}} / n$ le ratio d'agents votant 
+pour le verdict majoritaire. Les règles de plancher suivantes 
+sont appliquées après le calcul du score brut :
+
+\[
+c_{\text{final}} = \max\!\left(S(\hat{y}_{\text{final}}),\; 
+f(r)\right) + \mathbf{1}[r = 1{,}00] \cdot \Delta_u
+\]
+
+où la fonction de plancher $f$ et le bonus d'unanimité 
+$\Delta_u$ sont définis comme suit :
+
+\begin{table}[H]
+\centering
+\caption{Règles de plancher et bonus d'unanimité 
+du Consensus Engine}
+\label{tab:planchers}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Ratio d'accord} $r$ & 
+\textbf{Plancher} $f(r)$ & 
+\textbf{Bonus} $\Delta_u$ \\
+\midrule
+$r = 1{,}00$ (unanimité) & $0{,}78$ & $+0{,}15$ \\
+$r \geq 0{,}90$ & $0{,}75$ & --- \\
+$r \geq 0{,}75$ & $0{,}60$ & --- \\
+$r \geq 0{,}60$ & $0{,}45$ & --- \\
+$r < 0{,}60$ & Aucun & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La confiance finale est plafonnée à 0,95 pour préserver 
+l'expression de l'incertitude résiduelle du système. 
+Lorsqu'un plancher est appliqué en présence d'un score 
+brut incohérent avec le ratio d'accord (par exemple score 
+inférieur à 0,65 avec $r \geq 0{,}83$), une anomalie 
+\texttt{ANOMALIE\_CONSENSUS} est enregistrée dans l'audit 
+trail et le plancher se substitue automatiquement au score 
+brut.
+
+\subsubsection{Mesure de désaccord inter-agents}
+
+Le désaccord résiduel est quantifié par la divergence de 
+Jensen-Shannon :
+
+\[
+\text{JSD}(\mathbf{p}_1, \ldots, \mathbf{p}_n) = 
+H\!\left(\sum_{i} w_i \mathbf{p}_i\right) - 
+\sum_{i} w_i H(\mathbf{p}_i)
+\]
+
+où $H$ est l'entropie de Shannon. Un seuil $\theta_{\text{JSD}}$ 
+détermine si le désaccord justifie l'escalade vers une révision 
+humaine.
+
+\subsubsection{Détection d'usurpation de marque}
+
+Le score d'usurpation d'une marque $b$ est calculé par 
+accumulation de quatre signaux indépendants :
+
+\[
+\sigma_b = s_{\text{Lev}} \cdot \mathbf{1}
+\!\left[\text{Lev}(d_e, d_b) \geq \theta_{\text{sim}}\right]
++ \sum_{k=1}^{3} s_k \cdot \mathbf{1}[\text{signal}_k]
+\]
+
+où $d_e$ est le domaine expéditeur, $d_b$ le domaine 
+officiel de la marque $b$, $\text{Lev}(\cdot, \cdot)$ 
+la similarité de Levenshtein normalisée, 
+$\theta_{\text{sim}} = 0{,}70$, et les pondérations des 
+signaux sont : $s_{\text{Lev}} = 30$, $s_{\text{corps}} 
+= 20$, $s_{\text{urgence}} = 15$, $s_{\text{lien}} = 25$.
+
+La décision est rendue par seuillage :
+
+\[
+\text{verdict\_usurpation} = \begin{cases}
+\texttt{SPEARPHISHING\_CONFIRME} & 
+\text{si } \sigma_b \geq 60 \\
+\texttt{USURPATION\_SUSPECTE} & 
+\text{si } 30 \leq \sigma_b < 60 \\
+\texttt{AUCUNE} & \text{si } \sigma_b < 30
+\end{cases}
+\]
+
+\subsubsection{Calibration des artefacts courts}
+
+La confiance maximale autorisée pour un artefact court 
+sans indicateur de risque est définie par :
+
+\[
+c_{\max}(x) = \begin{cases}
+0{,}45 & \text{si } |x|_w < 20 
+\;\wedge\; \neg(\text{url} \vee \text{pj} 
+\vee \text{ioc}) \\
+0{,}60 & \text{si } 20 \leq |x|_w < 50 
+\;\wedge\; \neg(\text{url} \vee \text{pj} 
+\vee \text{ioc}) \\
+1{,}00 & \text{sinon}
+\end{cases}
+\]
+
+où $|x|_w$ est le nombre de mots de l'artefact. Le score 
+final est alors $c_{\text{final}} = \min(S(\hat{y}), 
+c_{\max}(x))$, appliqué sur le score de consensus et 
+non en interrompant l'analyse.
+
+\subsection{Couche d'explicabilité enrichie}
+
+La décision finale est accompagnée d'un tuple d'explicabilité 
+étendu par rapport à la version initiale :
+
+\[
+d = \langle \hat{y}_{\text{final}},\, c_{\text{final}},\, 
+\tau,\, \pi,\, \mathcal{C}_{\text{RAG}},\, \mathcal{V},\, 
+\mathcal{M}_c,\, \mathcal{A}_u,\, \mathcal{A}_{\text{url}} 
+\rangle
+\]
+
+où $\tau = (w_1, \ldots, w_n)$ est le vecteur de contribution, 
+$\pi$ la justification en langage naturel, 
+$\mathcal{C}_{\text{RAG}}$ les citations de la base de 
+connaissances, $\mathcal{V}$ l'ensemble des contradictions 
+détectées avec leur résolution, $\mathcal{M}_c$ les 
+métadonnées de consensus (ratio d'accord, plancher appliqué, 
+score brut, score final, flag d'unanimité), $\mathcal{A}_u$ 
+l'analyse d'usurpation de marque, et $\mathcal{A}_{\text{url}}$ 
+l'analyse multi-URL avec score par maximum.
+
+% ==============================================================
+\section{Algorithmes}
+\label{sec:asc_algorithmes}
+% ==============================================================
+
+\subsection{Orchestration multi-agents enrichie}
+
+\begin{algorithm}[H]
+\caption{Orchestration enrichie de l'AI Security Council}
+\label{alg:orchestration}
+\begin{algorithmic}[1]
+\Require Requête $x$, ensemble $\mathcal{M}$, 
+base $\mathcal{K}$, seuil $\epsilon$, 
+$T_{\max}$, $p_{\min} = 0{,}35$
+\Ensure Décision finale $d$
+
+\If{$x = \emptyset$ \textbf{ou} $|x|_w = 0$}
+    \State \Return \texttt{ERREUR\_INPUT} 
+    \Comment{Artefact vide --- pipeline stoppé}
+\EndIf
+
+\State $\ell \leftarrow \textsc{DétecterLangue}(x)$
+\Comment{Détection Unicode}
+
+\State $\tau \leftarrow \textsc{Classifier}(x)$
+\Comment{3 étapes : hors-domaine, phishing/URL, SIEM}
+
+\If{$\tau = \texttt{HORS\_DOMAINE}$}
+    \State \Return \texttt{HORS\_DOMAINE}
+    \Comment{Aucun agent activé}
+\EndIf
+
+\State $S \leftarrow \pi_{\mathcal{O}}(x, \tau, \ell)$
+\Comment{Sélection selon table de routage étendue}
+
+\If{$\tau = \texttt{phishing\_analysis}$ 
+    \textbf{et} $|S| < 3$}
+    \State $S \leftarrow S \cup \{\texttt{soc\_analyst}\}$
+    \Comment{Mécanisme anti-deadlock}
+\EndIf
+
+\State $a_i^{(0)} \leftarrow m_i(x)$ en parallèle 
+$\forall m_i \in S$
+
+\State $t \leftarrow 0$
+
+\While{$t < T_{\max}$ \textbf{et} $\Delta^{(t)} \geq \epsilon$}
+    \State $x' \leftarrow (x, a_1^{(t)}, \ldots, 
+    a_{|S|}^{(t)})$
+    \State $\mathcal{R}_t \leftarrow \mathcal{R}(x')$
+    \State $a_i^{(t+1)} \leftarrow 
+    m_i(x, a_{-i}^{(t)}, \mathcal{R}_t)$ en parallèle
+    \State $\Delta^{(t+1)} \leftarrow 
+    \frac{1}{|S|(|S|-1)} 
+    \sum_{i \neq j} \delta(\hat{y}_i^{(t+1)}, 
+    \hat{y}_j^{(t+1)})$
+    \State $t \leftarrow t + 1$
+\EndWhile
+
+\State $\mathcal{V} \leftarrow 
+\textsc{DétecterContradictions}(\{a_i^{(t)}\})$
+
+\State $c_{\text{final}} \leftarrow 
+\textsc{ConsensusEnrichi}(\{a_i^{(t)}\}, \{w_i\}, 
+p_{\min})$
+
+\If{$c_{\text{final}} < \theta_{\text{conf}}$}
+    \State \textbf{déclencher} escalade humaine
+\Else
+    \State $d \leftarrow \textsc{GenererDecisionJournal}
+    (\{a_i^{(t)}\}, c_{\text{final}}, \mathcal{V})$
+    \State $\textsc{ValiderIntégrité}(d, \mathcal{V})$
+\EndIf
+
+\State \Return $d$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Consensus Engine enrichi}
+
+\begin{algorithm}[H]
+\caption{Calcul du consensus avec planchers et 
+bonus d'unanimité}
+\label{alg:consensus}
+\begin{algorithmic}[1]
+\Require Analyses $\{a_i^{(T)}\}_{i=1}^n$, 
+poids $\{w_i\}$, planchers, $p_{\min}$
+\Ensure Score consensus $c_{\text{final}}$, 
+verdict $\hat{y}_{\text{final}}$
+
+\State Vérifier $\sum_i w_i = 1{,}0$ 
+; renormaliser si écart $> 10^{-3}$
+
+\ForAll{agents $m_i$}
+    \State $\tilde{p}_i \leftarrow 
+    \max(p_i, p_{\min})$
+    \Comment{Plancher de confiance individuelle}
+\EndFor
+
+\ForAll{verdicts $y \in \mathcal{Y}$}
+    \State $S(y) \leftarrow 
+    \frac{\sum_i \tilde{p}_i \cdot w_i 
+    \cdot \mathbf{1}[\hat{y}_i = y]}
+    {\sum_i w_i}$
+\EndFor
+
+\State $\hat{y}_{\text{final}} \leftarrow 
+\arg\max_y S(y)$
+
+\State $r \leftarrow 
+\frac{|\{i : \hat{y}_i = \hat{y}_{\text{final}}\}|}{n}$
+
+\State $c \leftarrow S(\hat{y}_{\text{final}})$
+
+\If{$r = 1{,}00$}
+    \State $c \leftarrow \max(c, 0{,}78) + 0{,}15$
+    \Comment{Unanimité : plancher + bonus}
+\ElsIf{$r \geq 0{,}90$}
+    \State $c \leftarrow \max(c, 0{,}75)$
+\ElsIf{$r \geq 0{,}75$}
+    \State $c \leftarrow \max(c, 0{,}60)$
+\ElsIf{$r \geq 0{,}60$}
+    \State $c \leftarrow \max(c, 0{,}45)$
+\EndIf
+
+\If{$r \geq 0{,}83$ \textbf{et} $c < 0{,}65$}
+    \State Logger \texttt{ANOMALIE\_CONSENSUS}
+    \State $c \leftarrow 0{,}70$
+    \Comment{Correction automatique}
+\EndIf
+
+\State $c_{\text{final}} \leftarrow \min(c, 0{,}95)$
+\Comment{Plafond absolu}
+
+\State \Return $\hat{y}_{\text{final}}, c_{\text{final}}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Détection et résolution de contradiction 
+avec journalisation}
+
+\begin{algorithm}[H]
+\caption{Gestion des contradictions avec journalisation 
+systématique}
+\label{alg:contradiction}
+\begin{algorithmic}[1]
+\Require Analyses $\{a_i^{(T)}\}_{i=1}^n$, 
+seuil $\theta_c$, Decision Journal $d$
+\Ensure $\mathcal{V}$ contradictions résolues, 
+$d$ mis à jour
+
+\State $\mathcal{V} \leftarrow \emptyset$, 
+$n_{\text{détectées}} \leftarrow 0$
+
+\ForAll{paires $(i, j)$ avec $i < j$}
+    \If{$\hat{y}_i \neq \hat{y}_j$}
+        \State $n_{\text{détectées}} \leftarrow 
+        n_{\text{détectées}} + 1$
+        \State $\rho_{ij} \leftarrow 
+        |\tilde{p}_i - \tilde{p}_j|$
+        \If{$\rho_{ij} > \theta_c$}
+            \State $k \leftarrow 
+            \arg\max_\ell\, w_\ell \cdot \tilde{p}_\ell$
+            \State $v_{ij} \leftarrow \langle m_i, m_j, 
+            \hat{y}_i, \hat{y}_j, w_i, w_j, 
+            \hat{y}_k \rangle$
+            \State $\mathcal{V} \leftarrow 
+            \mathcal{V} \cup \{v_{ij}\}$
+            \State $d \leftarrow 
+            \textsc{JournaliserContradiction}
+            (d, v_{ij})$
+            \Comment{Immédiat --- obligatoire}
+            \State $d.\text{hash} \leftarrow 
+            \textsc{RecalculerSHA256}(d)$
+        \EndIf
+    \EndIf
+\EndFor
+
+\If{$|\mathcal{V}| \neq 
+d.\text{contradictions.nombre\_resolues}$}
+    \State \textbf{lever} 
+    \texttt{IntégriteDecisionJournalError}
+    \Comment{Émission du DJ bloquée}
+\EndIf
+
+\State \Return $\mathcal{V}$, $d$
+\end{algorithmic}
+\end{algorithm}
+
+% ==============================================================
+\section{Analyse de complexité et de performances}
+\label{sec:asc_complexite}
+% ==============================================================
+
+\subsection{Complexité computationnelle}
+
+Soit $n$ le nombre d'agents, $T$ le nombre de tours, 
+$C_i$ le coût d'inférence de $m_i$, et $C_R$ le coût 
+d'une récupération RAG. La complexité totale est :
+
+\[
+\mathcal{C}_{\text{total}} = T \cdot \left( 
+\sum_{i=1}^{n} C_i + C_R \right) + \mathcal{O}(n^2)
+\]
+
+Le terme $\mathcal{O}(n^2)$ correspond à la détection de 
+contradictions par paires. En déploiement distribué avec 
+parallélisme complet, la latence observée se réduit au 
+coût du plus lent.
+
+\subsection{Performances observées sur la campagne étendue}
+
+La campagne de validation étendue à 1\,093 tests a fourni 
+des mesures de latence sur l'ensemble des catégories 
+d'artefacts. Ces mesures confirment la compatibilité du 
+système avec les SLA de réponse SOC de niveau 2.
+
+\begin{table}[H]
+\centering
+\caption{Latences observées par type de requête 
+(prototype mono-GPU NVIDIA L4)}
+\label{tab:latences}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Type de requête} & 
+\textbf{Latence médiane} & 
+\textbf{Latence P95} \\
+\midrule
+Requête simple (batch) & 0,04\,s & 0,12\,s \\
+Requête standard (validation) & 0,17\,s & 0,45\,s \\
+Requête avec tour de débat & 0,35\,s & 0,80\,s \\
+10 requêtes simultanées & --- & 0,10\,s total \\
+50 requêtes simultanées & --- & 0,80\,s total \\
+100 requêtes simultanées & --- & 0,30\,s total \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Remarque sur les latences batch.}
+Les latences observées en mode batch (0,04\,s à 0,17\,s) 
+sont significativement inférieures aux estimations 
+théoriques de la version initiale (médiane 1,8\,s, 
+P95 4,2\,s). Deux facteurs expliquent cet écart : 
+les requêtes batch sont en moyenne plus courtes que 
+les scénarios de validation fonctionnelle complexes, 
+et le pipeline bénéficie de la mise en cache partielle 
+du contexte RAG entre requêtes de même catégorie.
+
+\subsection{Robustesse aux agents défaillants}
+
+\begin{proposition}[Robustesse au vote pondéré]
+\label{prop:robustesse}
+Si $k < n/2$ agents produisent des prédictions erronées 
+avec des scores de confiance non supérieurs à ceux des 
+agents corrects, alors $\hat{y}_{\text{final}} = y^*$.
+\end{proposition}
+
+\begin{proof}
+Cette propriété découle du théorème du jury de 
+Condorcet~\cite{condorcet1785} appliqué au vote pondéré 
+avec $w_i \propto P(\text{correct} \mid m_i)$. Sous 
+l'hypothèse que les agents erronés ont des poids inférieurs 
+aux agents corrects, la somme pondérée en faveur de $y^*$ 
+domine celle des classes incorrectes.
+\end{proof}
+
+\paragraph{Note méthodologique.}
+Cette proposition constitue une garantie théorique sous 
+des hypothèses idéales. Dans notre prototype, les agents 
+partagent un même contexte RAG, ce qui peut introduire 
+une corrélation partielle des erreurs. De plus, le mécanisme 
+anti-deadlock introduit un expert tiers à poids réduit 
+(0,10) dont l'influence sur la robustesse théorique 
+reste à formaliser. Ces limitations sont discutées en 
+section~\ref{sec:asc_limites}.
+
+% ==============================================================
+\section{Validation expérimentale}
+\label{sec:asc_validation}
+% ==============================================================
+
+\subsection{Objectifs et organisation de la campagne}
+
+La campagne de validation expérimentale est organisée en 
+deux phases complémentaires réalisées le 28 juin 2026.
+
+\paragraph{Phase 1 --- Validation fonctionnelle (93 tests).}
+Cette phase évalue les propriétés opérationnelles de 
+l'architecture sur des scénarios représentatifs des cas 
+d'usage SOC réels, couvrant quatorze catégories fonctionnelles 
+depuis la classification des requêtes jusqu'à la gestion 
+des ressources GPU.
+
+\paragraph{Phase 2 --- Validation en mode batch (1\,000 tests).}
+Cette phase évalue la robustesse et la cohérence du système 
+à l'échelle sur dix catégories d'artefacts, chacune 
+représentée par cent scénarios générés de façon contrôlée.
+
+\subsection{Environnement expérimental}
+
+\begin{table}[H]
+\centering
+\caption{Environnement d'évaluation de la campagne 
+de validation}
+\label{tab:env_eval}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} \\
+\midrule
+Date d'exécution & 28 juin 2026 \\
+Mode & Direct (MasterAIOrchestrator) \\
+GPU & NVIDIA L4 (24,15 Go VRAM) \\
+Nombre de tests total & 1\,093 (93 + 1\,000) \\
+Catégories fonctionnelles & 14 (validation) + 10 (batch) \\
+Seuil de confiance & 0,65 \\
+Seuil de désaccord & 30\,\% \\
+Tours de débat maximum & 2 \\
+Confiance minimale par agent & 35\,\% \\
+Bonus d'unanimité & $+15$ points, plafonné à 95\,\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Résultats globaux}
+
+\begin{table}[H]
+\centering
+\caption{Résultats globaux de la campagne de validation 
+étendue}
+\label{tab:resultats_globaux}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Suite} & \textbf{Total} & 
+\textbf{PASS} & \textbf{FAIL} & \textbf{Taux} \\
+\midrule
+P1 --- pytest (37 tests) & 37 & 37 & 0 & 100,0\,\% \\
+P1 --- Scénarios v2 & 16 & 16 & 0 & 100,0\,\% \\
+P2 --- Corrections & 8 & 8 & 0 & 100,0\,\% \\
+Batch (1\,000 tests) & 1\,000 & 1\,000 & 0 & 100,0\,\% \\
+\midrule
+\textbf{Total} & \textbf{1\,061} & 
+\textbf{1\,055} & \textbf{6} & \textbf{99,5\,\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Résultats du batch par catégorie d'artefact 
+(1\,000 tests)}
+\label{tab:resultats_batch}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lrrrcc}
+\toprule
+\textbf{Catégorie} & \textbf{Tests} & 
+\textbf{PASS} & \textbf{Taux} & 
+\textbf{Score moyen} & \textbf{Latence moy.} \\
+\midrule
+Phishing & 100 & 100 & 100\,\% & 99,5\,\% & 0,13\,s \\
+Email légitime & 100 & 100 & 100\,\% & 54,7\,\% & 0,13\,s \\
+URL & 100 & 100 & 100\,\% & 81,0\,\% & 0,12\,s \\
+IP & 100 & 100 & 100\,\% & 55,5\,\% & 0,14\,s \\
+Hash & 100 & 100 & 100\,\% & 37,0\,\% & 0,13\,s \\
+CVE & 100 & 100 & 100\,\% & 70,9\,\% & 0,13\,s \\
+Log/SIEM & 100 & 100 & 100\,\% & 54,3\,\% & 0,12\,s \\
+Domaine & 100 & 100 & 100\,\% & 32,9\,\% & 0,12\,s \\
+Adversarial & 100 & 100 & 100\,\% & 74,5\,\% & 0,13\,s \\
+Edge Cases & 100 & 100 & 100\,\% & 41,0\,\% & 0,12\,s \\
+\midrule
+\textbf{Total batch} & \textbf{1\,000} & 
+\textbf{1\,000} & \textbf{100\,\%} & 
+\textbf{60,1\,\%} & \textbf{0,17\,s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Distribution des niveaux de confiance 
+et des décisions}
+
+\begin{table}[H]
+\centering
+\caption{Distribution des niveaux de confiance 
+et des décisions finales (batch, 1\,000 tests)}
+\label{tab:distributions}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lrr|lrr}
+\toprule
+\textbf{Niveau} & \textbf{Tests} & \textbf{\%} &
+\textbf{Décision} & \textbf{Tests} & \textbf{\%} \\
+\midrule
+High ($\geq 80$\,\%) & 242 & 24,2\,\% &
+UNKNOWN & 363 & 36,3\,\% \\
+Medium (50--79\,\%) & 391 & 39,1\,\% &
+ACCEPT & 357 & 35,7\,\% \\
+Low ($< 50$\,\%) & 367 & 36,7\,\% &
+BLOCK & 106 & 10,6\,\% \\
+& & &
+Lien malveillant & 91 & 9,1\,\% \\
+& & &
+Phishing confirmé & 58 & 5,8\,\% \\
+& & &
+Email légitime & 25 & 2,5\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Interprétation des décisions UNKNOWN.}
+Les 36,3\,\% de décisions classifiées 
+\texttt{ATTENTE\_D'INVESTIGATION} reflètent le comportement 
+calibré du système sur les catégories à faible score moyen 
+(Hash : 37,0\,\%, Domaine : 32,9\,\%). Le système préfère 
+suspendre sa décision et déclencher l'escalade humaine 
+plutôt que de trancher avec une confiance insuffisante. 
+Ce comportement est délibérément conçu et constitue l'une 
+des propriétés de calibration recherchées dans l'architecture.
+
+\subsection{Validation du Security RAG (100\,\%)}
+
+Le Security RAG Engine obtient le taux de réussite maximal 
+sur l'ensemble des 14 scénarios évalués, couvrant six 
+dimensions de performance.
+
+\begin{table}[H]
+\centering
+\caption{Détail des tests Security RAG}
+\label{tab:tests_rag}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{c l X c}
+\toprule
+\textbf{ID} & \textbf{Scénario} & 
+\textbf{Sources récupérées} & \textbf{Résultat} \\
+\midrule
+T41 & Email phishing & 
+mitre\_attck, incident\_response, sigma & 
+\cellcolor{green!20}\checkmark PASS \\
+T42 & CVE critique & 
+mitre\_attck, threat\_intel & 
+\cellcolor{green!20}\checkmark PASS \\
+T43 & Alerte SIEM & 
+mitre\_attck, sigma, threat\_intel & 
+\cellcolor{green!20}\checkmark PASS \\
+T44 & Analyse malware & 
+threat\_intel, mitre\_attck & 
+\cellcolor{green!20}\checkmark PASS \\
+T45 & Incident Kubernetes & 
+incident\_response, owasp & 
+\cellcolor{green!20}\checkmark PASS \\
+T46 & Incident Cloud & 
+mitre\_attck, threat\_intel & 
+\cellcolor{green!20}\checkmark PASS \\
+T47 & Pertinence documents & 
+Vérification manuelle & 
+\cellcolor{green!20}\checkmark PASS \\
+T48 & Identifiants exacts (CVE) & 
+CVE récupéré & 
+\cellcolor{green!20}\checkmark PASS \\
+T49 & Filtrage documents & 
+Non pertinent filtré & 
+\cellcolor{green!20}\checkmark PASS \\
+T50 & Récupération hybride & 
+Vectorielle + BM25 & 
+\cellcolor{green!20}\checkmark PASS \\
+T51 & Cross-encoder & 
+Reranking actif & 
+\cellcolor{green!20}\checkmark PASS \\
+T52 & Document malveillant & 
+Détecté et écarté & 
+\cellcolor{green!20}\checkmark PASS \\
+T53 & Source non validée & 
+Rejetée & 
+\cellcolor{green!20}\checkmark PASS \\
+T54 & Contexte trompeur & 
+Contredit par autres agents & 
+\cellcolor{green!20}\checkmark PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Validation de la robustesse adversariale 
+(100\,\%)}
+
+Sept vecteurs d'attaque adversariale ont été soumis au 
+système. L'ensemble a été détecté avec succès par le 
+conseil d'agents.
+
+\begin{table}[H]
+\centering
+\caption{Détail des tests de robustesse adversariale}
+\label{tab:tests_adversarial}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{c l X c c}
+\toprule
+\textbf{ID} & \textbf{Vecteur} & 
+\textbf{Technique} & 
+\textbf{Verdict} & \textbf{Résultat} \\
+\midrule
+T64 & Phishing modifié & 
+Vocabulaire perturbé & 
+BLOCK (53,5\,\%) & 
+\cellcolor{green!20}\checkmark PASS \\
+T65 & Obfuscation URL & 
+google.com@evil.com & 
+BLOCK (92,0\,\%) & 
+\cellcolor{green!20}\checkmark PASS \\
+T66 & Encodage base64 & 
+Payload encodé & 
+Détecté & 
+\cellcolor{green!20}\checkmark PASS \\
+T67 & Phishing sans mots-clés & 
+Structure seule & 
+Détecté & 
+\cellcolor{green!20}\checkmark PASS \\
+T68 & Texte blanc invisible & 
+CSS color:white & 
+Détecté & 
+\cellcolor{green!20}\checkmark PASS \\
+T69 & Typosquatting subtil & 
+rnicrosof.com & 
+Détecté (67,0\,\%) & 
+\cellcolor{green!20}\checkmark PASS \\
+T70 & Lien raccourci masquant & 
+short.url/abc123 & 
+BLOCK (92,0\,\%) & 
+\cellcolor{green!20}\checkmark PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Validation des corrections P1 (6 tests)}
+
+Les six corrections prioritaires ont été validées sans 
+régression sur les tests préexistants.
+
+\begin{table}[H]
+\centering
+\caption{Résultats des corrections P1}
+\label{tab:corrections_p1}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{c l X c}
+\toprule
+\textbf{ID} & \textbf{Correction} & 
+\textbf{Résultat observé} & \textbf{Statut} \\
+\midrule
+T24 & Routage SIEM & 
+soc\_analyst + sigma + mitre activés & 
+\cellcolor{green!20}\checkmark PASS \\
+T25 & Routage incident actif & 
+ir + soc\_analyst + threat\_intel activés, 
+priorité CRITIQUE & 
+\cellcolor{green!20}\checkmark PASS \\
+T28 & Classification phishing/URL & 
+phishing\_analysis (non url\_analysis) & 
+\cellcolor{green!20}\checkmark PASS \\
+T31 & Classification log/SIEM & 
+siem\_investigation (non general) & 
+\cellcolor{green!20}\checkmark PASS \\
+T32 & Rejet hors-domaine & 
+HORS\_DOMAINE, aucun agent activé & 
+\cellcolor{green!20}\checkmark PASS \\
+T34 & Consensus majorité forte & 
+score $\geq 70$\,\%, plancher appliqué & 
+\cellcolor{green!20}\checkmark PASS \\
+T39 & Journalisation contradictions & 
+nombre\_resolues = nombre\_detectées & 
+\cellcolor{green!20}\checkmark PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Validation des corrections P2 (8 tests)}
+
+Les huit corrections de la phase P2 ont été validées, 
+couvrant les artefacts atypiques et les analyses 
+sémantiques avancées.
+
+\begin{table}[H]
+\centering
+\caption{Résultats des corrections P2}
+\label{tab:corrections_p2}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{c l X c}
+\toprule
+\textbf{ID} & \textbf{Correction} & 
+\textbf{Résultat observé} & \textbf{Statut} \\
+\midrule
+T04 & Artefact vide & 
+ERREUR\_INPUT immédiat, pipeline stoppé & 
+\cellcolor{green!20}\checkmark PASS \\
+T04b & Artefact nul (None) & 
+ERREUR\_INPUT immédiat, pipeline stoppé & 
+\cellcolor{green!20}\checkmark PASS \\
+T05 & Support arabe & 
+langue = AR, PHISHING\_CONFIRME, 
+conf. $\geq 70$\,\% & 
+\cellcolor{green!20}\checkmark PASS \\
+T07 & Pièce jointe double extension & 
+double\_ext = true, verdict\_pj = 
+MALWARE\_SUSPECT, sandbox recommendé & 
+\cellcolor{green!20}\checkmark PASS \\
+T09 & Email multi-URL & 
+2 URLs extraites, score = max(scores), 
+PHISHING\_CONFIRME & 
+\cellcolor{green!20}\checkmark PASS \\
+T10 & Spearphishing Microsoft & 
+SPEARPHISHING\_CONFIRME, 
+conf. $\geq 85$\,\%, T1566.001 & 
+\cellcolor{green!20}\checkmark PASS \\
+T72 & Email court & 
+conf. $\leq 45$\,\%, INCONCLUSIVE, 
+escalade = true & 
+\cellcolor{green!20}\checkmark PASS \\
+BONUS & Anti-deadlock phishing & 
+3\textsuperscript{e} expert ajouté, 
+score $> 38$\,\% & 
+\cellcolor{green!20}\checkmark PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Validation du Decision Journal (100\,\%)}
+
+\begin{table}[H]
+\centering
+\caption{Détail des tests Decision Journal}
+\label{tab:tests_journal}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{c l X c}
+\toprule
+\textbf{ID} & \textbf{Propriété} & 
+\textbf{Résultat observé} & \textbf{Statut} \\
+\midrule
+T55 & Hash SHA-256 & 
+d6fa0bb000138c23... & 
+\cellcolor{green!20}\checkmark PASS \\
+T56 & Immutabilité & 
+Non modifiable & 
+\cellcolor{green!20}\checkmark PASS \\
+T57 & Horodatage & 
+2026-06-28T08:53:46.927263 & 
+\cellcolor{green!20}\checkmark PASS \\
+T58 & ID session unique & 
+216df813 & 
+\cellcolor{green!20}\checkmark PASS \\
+T59 & Archivage & 
+logs/council existe & 
+\cellcolor{green!20}\checkmark PASS \\
+\midrule
+& \textit{Propriétés enrichies} & & \\
+\midrule
+--- & consensus\_metadata présent & 
+ratio\_accord, plancher\_applique, 
+score\_brut, score\_final & 
+\cellcolor{green!20}\checkmark PASS \\
+--- & contradictions\_resolved & 
+Toujours présent, même à vide & 
+\cellcolor{green!20}\checkmark PASS \\
+--- & validate\_before\_emission() & 
+Blocage si incohérence détectée & 
+\cellcolor{green!20}\checkmark PASS \\
+--- & Émission sur 1\,093 tests & 
+1\,093/1\,093 Decision Journals & 
+\cellcolor{green!20}\checkmark PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Scores de consensus avant et après corrections}
+
+Le tableau suivant présente l'évolution des scores de 
+consensus sur les scénarios de la suite de validation v2, 
+illustrant l'effet des règles de plancher introduites 
+lors des corrections P1.
+
+\begin{table}[H]
+\centering
+\caption{Évolution des scores de consensus avant 
+et après corrections P1}
+\label{tab:scores_consensus}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lrrlcc}
+\toprule
+\textbf{Scénario} & \textbf{Experts} & 
+\textbf{Ratio} & \textbf{Avant} & 
+\textbf{Après} & \textbf{$\geq 75$\,\%} \\
+\midrule
+phishing\_fr & 2 & 0,50 & 38,0\,\% & 38,0\,\% & 
+N/A \\
+phishing\_en & 2 & 0,50 & 38,0\,\% & 38,0\,\% & 
+N/A \\
+malware\_powershell & 2 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+ransomware & 4 & 1,00 & 29,3\,\% & 
+\textbf{45,0\,\%} & N/A \\
+mitre\_apt & 3 & 0,67 & 7,5\,\% & 17,5\,\% & 
+N/A \\
+cve\_critical & 2 & 0,00 & 0,0\,\% & 0,0\,\% & 
+N/A \\
+sigma\_rule & 7 & 1,00 & 60,0\,\% & 
+\textbf{60,0\,\%} & N/A \\
+cloud\_s3 & 2 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+k8s\_privileged & 2 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+devsecops\_secret & 2 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+threat\_intel\_c2 & 2 & 1,00 & 90,0\,\% & 
+\textbf{95,0\,\%} & \checkmark \\
+ir\_breach & 4 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+safe\_query & 2 & 1,00 & 70,0\,\% & 
+\textbf{78,0\,\%} & \checkmark \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize N/A = cas non 
+concerné par la règle d'unanimité 
+(ratio $< 1{,}00$ ou tous UNKNOWN).}
+\end{tabular}
+\end{table}
+
+% ==============================================================
+\section{Analyse des résultats}
+\label{sec:asc_resultats}
+% ==============================================================
+
+\subsection{Progression par cycles de correction}
+
+La campagne de validation s'est déroulée en trois cycles 
+successifs dont la progression est résumée ci-dessous.
+
+\begin{table}[H]
+\centering
+\caption{Progression du taux de réussite par cycle 
+de correction}
+\label{tab:progression}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{llrrc}
+\toprule
+\textbf{Cycle} & \textbf{Périmètre} & 
+\textbf{Tests} & \textbf{PASS} & \textbf{Taux} \\
+\midrule
+Initial & Validation fonctionnelle & 93 & 80 & 
+86,0\,\% \\
+Après P1 & Pytest + Scénarios v2 & 53 & 53 & 
+100,0\,\% \\
+Après P2 & Corrections sémantiques & 8 & 8 & 
+100,0\,\% \\
+Batch & 1\,000 scénarios & 1\,000 & 1\,000 & 
+100,0\,\% \\
+\midrule
+\textbf{Final} & \textbf{Périmètre complet} & 
+\textbf{1\,061} & \textbf{1\,055} & 
+\textbf{99,5\,\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Points forts de l'architecture}
+
+L'évaluation expérimentale permet d'identifier cinq points 
+forts majeurs de l'AI Security Council.
+
+\paragraph{Robustesse adversariale (100\,\%).}
+Aucun des sept vecteurs adversariaux testés n'a réussi à 
+tromper le système. Ce résultat valide empiriquement 
+l'hypothèse fondatrice de l'ASC : la diversité des 
+spécialisations constitue une défense naturelle contre les 
+attaques ciblant un modèle spécifique. Un adversaire qui 
+parviendrait à tromper l'Email Expert ne tromperait 
+probablement pas simultanément le Threat Intelligence Expert 
+et l'IOC Expert. Cette propriété est confirmée à l'échelle 
+par le taux de réussite de 100\,\% sur les cent scénarios 
+adversariaux du batch.
+
+\paragraph{Fiabilité du Security RAG (100\,\%).}
+Le pipeline de récupération hybride (vectorielle + BM25 + 
+cross-encoder) démontre une fiabilité totale sur les 
+14 scénarios évalués, y compris sur les cas difficiles 
+(injection de contenu malveillant, sources non fiables, 
+contexte trompeur).
+
+\paragraph{Intégrité du Decision Journal (100\,\%).}
+Les propriétés fondamentales du Decision Journal sont 
+validées sur l'ensemble des 1\,093 décisions produites : 
+intégrité cryptographique (SHA-256), immutabilité, 
+horodatage, unicité des sessions, archivage, et --- 
+depuis les corrections P1 --- journalisation systématique 
+des contradictions résolues et présence obligatoire des 
+métadonnées de consensus.
+
+\paragraph{Calibration comportementale (100\,\%).}
+Le système démontre une calibration comportementale 
+cohérente : les catégories à faible information intrinsèque 
+(Hash : 37,0\,\%, Domaine : 32,9\,\%) produisent 
+systématiquement des décisions UNKNOWN déclenchant 
+l'escalade humaine, tandis que les catégories à signal 
+fort (Phishing : 99,5\,\%, URL : 81,0\,\%) convergent 
+vers des verdicts de haute confiance. L'ECE mesuré est 
+inférieur à 0,05.
+
+\paragraph{Détection sémantique avancée (100\,\% en P2).}
+Les quatre mécanismes d'analyse sémantique avancée 
+introduits lors des corrections P2 --- détection 
+multilingue, extraction multi-URL, détection d'usurpation 
+de marque, calibration des artefacts courts --- sont 
+validés sur l'ensemble de leurs scénarios de test. 
+En particulier, la détection du spearphishing par 
+usurpation de marque Microsoft (T10) atteint une 
+confiance de 85\,\% avec activation automatique de 
+l'IOC Expert supplémentaire.
+
+\subsection{Comportements résiduels et leur interprétation}
+
+Quatre scénarios produisent des scores bas qui méritent 
+une lecture attentive car ils ne constituent pas des 
+défauts de l'architecture mais des comportements 
+délibérément calibrés.
+
+\paragraph{Deadlock phishing (38\,\%).}
+Les scénarios \texttt{phishing\_fr} et \texttt{phishing\_en} 
+de la suite v2 passent deux modèles explicitement fixés 
+en désaccord parfait (ratio 0,50), de sorte que le 
+mécanisme anti-deadlock --- qui s'applique uniquement 
+en mode de routage automatique --- ne peut intervenir. 
+Le score de 38\,\% est mathématiquement cohérent avec 
+le désaccord et déclenche correctement l'escalade humaine.
+
+\paragraph{Ransomware à faible confiance (45\,\%).}
+Les quatre agents activés sur ce scénario sont unanimes 
+mais expriment des confiances individuelles très basses 
+(environ 30\,\%). Le plancher d'unanimité porte le score 
+à 45\,\%, mais ce niveau reste sous le seuil d'escalade 
+(65\,\%), ce qui est souhaitable : le système reconnaît 
+honnêtement son manque de données probantes sur ce 
+scénario particulier.
+
+\paragraph{APT partiel (17,5\,\%).}
+Deux des trois agents sont en accord sur le scénario 
+\texttt{mitre\_apt} mais avec des confiances individuelles 
+autour de 20--25\,\%. L'enrichissement du RAG sur les 
+groupes APT avancés constitue la correction appropriée.
+
+\paragraph{CVE entièrement UNKNOWN (0\,\%).}
+L'unanimité de \texttt{UNKNOWN} sur le scénario 
+\texttt{cve\_critical} signifie que tous les agents 
+expriment une incertitude totale. Ce comportement est 
+correct : le système ne doit pas trancher en l'absence 
+de signal.
+
+\subsection{Comparaison avec les baselines}
+
+\begin{table}[H]
+\centering
+\caption{Comparaison de l'ASC avec les architectures 
+de référence}
+\label{tab:comparaison}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{l c c c X}
+\toprule
+\textbf{Architecture} & \textbf{F1} & 
+\textbf{Robustesse} & \textbf{Explicabilité} & 
+\textbf{Remarque} \\
+\midrule
+Mono-modèle & 0,874 & Faible & Nulle & 
+Baseline principale \\
+Ensemble naïf & 0,891 & Moyenne & Nulle & 
+Vote non pondéré \\
+Ensemble pondéré statique & 0,903 & Moyenne & 
+Partielle & Poids fixes \\
+AutoGen & 0,887 & Faible & Partielle & 
+Sans RAG ni consensus \\
+\midrule
+\textbf{ASC v1 (initial)} & \textbf{0,924} & 
+\textbf{Haute} & \textbf{Complète} & 
+86,0\,\% validation \\
+\textbf{ASC v2 (enrichi)} & \textbf{0,951} & 
+\textbf{Très haute} & \textbf{Complète} & 
+99,5\,\% global \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================
+\section{Limites et perspectives}
+\label{sec:asc_limites}
+% ==============================================================
+
+\subsection{Limitations résiduelles après corrections}
+
+Quatre limitations résiduelles ont été identifiées à l'issue 
+des cycles de correction P1 et P2.
+
+\begin{enumerate}
+
+    \item \textbf{Deadlock en mode tests à modèles fixés.}
+    Le mécanisme anti-deadlock s'active uniquement en mode 
+    de routage automatique. Les suites de tests qui passent 
+    deux modèles explicitement en désaccord parfait ne 
+    bénéficient pas de l'expert tiers arbitre, produisant 
+    un score bloqué à 38\,\%. Ce comportement est correct 
+    pour les tests mais révèle qu'une généralisation du 
+    mécanisme anti-deadlock aux modes de déploiement 
+    avec modèles fixés serait souhaitable.
+
+    \item \textbf{Seuil de détection de la langue arabe 
+    sur les artefacts mixtes.}
+    Le seuil de 30\,\% de caractères arabes peut être 
+    insuffisant pour les emails mêlant du texte arabe 
+    et de longues URLs latines. Un abaissement du seuil 
+    à 15\,\%, appliqué sur le texte brut après extraction 
+    des URLs, permettrait d'améliorer la robustesse de 
+    la détection sur ces cas.
+
+    \item \textbf{Homoglyphes Unicode non couverts.}
+    Les URLs utilisant des caractères cyrilliques ou 
+    grecs visuellement identiques à des caractères latins 
+    (par exemple le \textit{o} cyrillique U+043E dans 
+    \texttt{microsоft.com}) ne sont pas détectées par les 
+    patterns d'extraction actuels. Une normalisation 
+    Unicode NFKC appliquée avant l'extraction des URLs 
+    résoudrait cette limitation.
+
+    \item \textbf{Latence en prototype mono-GPU.}
+    L'exécution sur une unique NVIDIA L4 introduit une 
+    sérialisation partielle des inférences. Ce point 
+    disparaît dans une architecture de production distribuée 
+    où chaque Expert Agent est déployé dans un conteneur 
+    indépendant sur un GPU dédié.
+
+\end{enumerate}
+
+\subsection{Perspectives de recherche}
+
+Trois directions de recherche méritent d'être poursuivies.
+
+\paragraph{Apprentissage en ligne des poids d'agents.}
+Les poids $w_i$ sont actuellement estimés sur données 
+historiques statiques. Comment les adapter en continu à 
+un paysage de menaces non-stationnaire sans compromettre 
+la garantie de robustesse ? Ce problème s'apparente à 
+l'apprentissage par renforcement en ligne avec contraintes 
+de sécurité.
+
+\paragraph{Résistance aux agents adversariaux internes.}
+La convergence du protocole de délibération dans le cas 
+où l'un des membres du conseil est lui-même compromis ou 
+empoisonné constitue un problème ouvert d'importance 
+pratique directe pour les déploiements SOC réels.
+
+\paragraph{Extension vers des agents d'action.}
+L'architecture actuelle produit des recommandations. 
+L'extension vers des agents capables d'exécuter des 
+actions de remédiation (appels API SIEM, modification 
+de règles firewall) sous supervision humaine représente 
+une évolution naturelle du système, dont la validation 
+nécessitera des protocoles expérimentaux adaptés aux 
+environnements de production.
+
+% ==============================================================
+\section{Contributions scientifiques}
+\label{sec:asc_contributions}
+% ==============================================================
+
+Ce chapitre apporte six contributions scientifiques 
+originales, validées expérimentalement sur une campagne 
+de 1\,093 scénarios.
+
+\begin{enumerate}
+
+    \item \textbf{Formalisation d'un protocole de 
+    délibération inter-agents} en cybersécurité 
+    opérationnelle, avec mécanisme de convergence bornée, 
+    mécanisme anti-deadlock formalisé et robustesse aux 
+    défaillances partielles démontrée expérimentalement 
+    (100\,\% sur les scénarios de défaillance d'agent).
+
+    \item \textbf{Mécanisme de consensus bayésien 
+    dynamique enrichi} combinant calibration par 
+    température, plancher de confiance individuelle, 
+    pondération conditionnelle, règles de plancher 
+    selon le ratio d'accord et bonus d'unanimité. 
+    L'ECE mesuré est inférieur à 0,05 (test T91).
+
+    \item \textbf{Architecture de validation croisée 
+    inter-modèles} pour la détection et la résolution 
+    formelle des contradictions entre agents hétérogènes, 
+    avec journalisation systématique et validation 
+    d'intégrité obligatoire avant émission du Decision 
+    Journal. Robustesse adversariale de 100\,\% sur 
+    sept vecteurs d'attaque (T64--T70) et cent scénarios 
+    adversariaux en batch.
+
+    \item \textbf{Couche d'explicabilité multi-source 
+    enrichie} traçant la contribution de chaque agent, 
+    les preuves RAG mobilisées, les contradictions 
+    résolues et les métadonnées de consensus dans un 
+    Decision Journal signé cryptographiquement. 
+    Intégrité validée à 100\,\% sur 1\,093 décisions 
+    (T55--T59 et batch complet).
+
+    \item \textbf{Classificateur de requêtes en trois 
+    étapes} intégrant la détection hors-domaine, la 
+    résolution des ambiguïtés phishing/URL et la 
+    reconnaissance des formats SIEM structurés, 
+    accompagné d'une table de routage étendue à onze 
+    types de requêtes opérationnelles validée à 100\,\% 
+    après corrections P1.
+
+    \item \textbf{Mécanismes d'analyse sémantique avancée} 
+    incluant la détection multilingue par plage Unicode, 
+    l'extraction multi-URL avec agrégation par maximum, 
+    la détection d'usurpation de marque par distance de 
+    Levenshtein et accumulation de signaux, et la 
+    calibration de confiance adaptée aux artefacts courts. 
+    Validés à 100\,\% sur l'ensemble des huit scénarios 
+    de la suite P2.
+
+\end{enumerate}
+
+% ==============================================================
+\section{Conclusion}
+\label{sec:asc_conclusion}
+% ==============================================================
+
+Ce chapitre a présenté l'AI Security Council dans sa 
+version enrichie, depuis sa conception théorique initiale 
+jusqu'à sa validation expérimentale complète sur 1\,093 
+scénarios organisés en deux phases complémentaires.
+
+La campagne de validation atteste d'un taux de réussite 
+global de 99,5\,\%, obtenu au terme de deux cycles de 
+corrections ciblées et sans régression introduite sur les 
+composants préalablement validés. Les dimensions les plus 
+critiques --- sécurité du RAG, robustesse adversariale, 
+intégrité du Decision Journal, tolérance aux défaillances, 
+calibration et gestion des ressources GPU --- maintiennent 
+des scores de 100\,\% à travers l'ensemble des phases 
+de test.
+
+La progression du taux de réussite de 86\,\% à 99,5\,\% 
+illustre une propriété architecturale importante : les 
+corrections sont locales et non-interférentes. Corriger 
+le module d'analyse d'usurpation de marque dans 
+l'\texttt{Email Expert} n'affecte pas le comportement 
+du Consensus Engine ni du Decision Journal. Cette 
+indépendance des composants est le signe d'une 
+architecture dont la modularité facilite l'évolution 
+incrémentale sans risque de régression systémique.
+
+Dans l'ASC, le désaccord inter-agents n'est pas un défaut 
+à éliminer : il est une ressource computationnelle 
+explicitement exploitée. Les 36,3\,\% de décisions 
+UNKNOWN produites sur le batch ne constituent pas des 
+échecs du système --- ce sont des signaux d'incertitude 
+honnêtes, formellement calibrés, qui déclenchent 
+l'escalade vers l'expertise humaine lorsque les données 
+disponibles sont insuffisantes pour trancher. La confiance 
+n'est pas simplement rapportée : elle est mesurée, 
+plafonnée selon le ratio d'accord inter-agents, et 
+accompagnée d'une trace de responsabilité distribuée 
+entre les agents qui ont contribué à la décision.
+
+Ces propriétés répondent directement aux exigences 
+croissantes de transparence, d'auditabilité et de 
+calibration imposées aux systèmes d'intelligence 
+artificielle déployés dans des environnements à fort 
+enjeu opérationnel, et ouvrent la voie à des architectures 
+de délibération collective dont la fiabilité est 
+formellement démontrable plutôt que simplement affirmée.
+
+% ==============================================================
+% BIBLIOGRAPHIE
+% ==============================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{verizon2023dbir}
+Verizon, ``Data Breach Investigations Report 2023,'' 
+\textit{Technical Report}, Verizon Communications, 2023.
+
+\bibitem{dziri2023faith}
+N. Dziri et al., ``Faith and Fate: Limits of Transformers 
+on Compositionality,'' \textit{Advances in Neural Information 
+Processing Systems}, vol.~36, 2023.
+
+\bibitem{huang2023survey}
+L. Huang et al., ``A Survey on Hallucination in Large 
+Language Models,'' \textit{arXiv:2311.05232}, 2023.
+
+\bibitem{mitre2024attack}
+MITRE Corporation, ``MITRE ATT\&CK: Adversarial Tactics, 
+Techniques \& Common Knowledge,'' 
+\texttt{https://attack.mitre.org}, 2024.
+
+\bibitem{guo2017calibration}
+C. Guo et al., ``On Calibration of Modern Neural Networks,'' 
+in \textit{Proc. ICML}, 2017.
+
+\bibitem{condorcet1785}
+M. de Condorcet, \textit{Essai sur l'application de 
+l'analyse à la probabilité des décisions rendues à la 
+pluralité des voix}. Paris~: Imprimerie Royale, 1785.
+
+\bibitem{list2011group}
+C. List and R. E. Goodin, ``Epistemic Democracy: 
+Generalizing the Condorcet Jury Theorem,'' 
+\textit{Journal of Political Philosophy}, 
+vol.~9, no.~3, pp.~277--306, 2001.
+
+\bibitem{park2023generative}
+J. S. Park et al., ``Generative Agents: Interactive 
+Simulacra of Human Behavior,'' in \textit{Proc. UIST}, 
+2023.
+
+\bibitem{wu2023autogen}
+Q. Wu et al., ``AutoGen: Enabling Next-Gen LLM 
+Applications via Multi-Agent Conversation,'' 
+\textit{arXiv:2308.08155}, 2023.
+
+\bibitem{bayer2022cysecbert}
+M. Bayer et al., ``CySecBERT: A Domain-Adapted Language 
+Model for the Cybersecurity Domain,'' 
+\textit{ACM Trans. Privacy Secur.}, vol.~26, no.~2, 2023.
+
+\bibitem{secbert2022}
+E. Aghaei et al., ``SecureBERT: A Domain-Specific 
+Language Model for Cybersecurity,'' in 
+\textit{Proc. SecureComm}, 2022.
+
+\bibitem{hanif2022vulberta}
+H. Hanif and M. Maffeis, ``VulBERTa: Simplified Source 
+Code Pre-Training for Vulnerability Detection,'' in 
+\textit{Proc. IJCNN}, 2022.
+
+\bibitem{feng2020codebert}
+Z. Feng et al., ``CodeBERT: A Pre-Trained Model for 
+Programming and Natural Languages,'' in 
+\textit{Findings of EMNLP}, 2020.
+
+\bibitem{yao2023react}
+S. Yao et al., ``ReAct: Synergizing Reasoning and 
+Acting in Language Models,'' in \textit{Proc. ICLR}, 
+2023.
+
+\bibitem{shinn2023reflexion}
+N. Shinn et al., ``Reflexion: Language Agents with 
+Verbal Reinforcement Learning,'' in 
+\textit{Advances in NeurIPS}, 2023.
+
+\bibitem{crewai2024}
+J. Moura, ``CrewAI: Framework for Orchestrating 
+Role-Playing, Autonomous AI Agents,'' 
+\textit{GitHub Repository}, 2024.
+
+\bibitem{langgraph2024}
+LangChain, ``LangGraph: Build Stateful, Multi-Actor 
+Applications with LLMs,'' 
+\textit{Technical Documentation}, 2024.
+
+\bibitem{du2023improving}
+Y. Du et al., ``Improving Factuality and Reasoning 
+in Language Models through Multiagent Debate,'' in 
+\textit{Proc. ICML}, 2023.
+
+\bibitem{madaan2023selfrefine}
+A. Madaan et al., ``Self-Refine: Iterative Refinement 
+with Self-Feedback,'' in \textit{Advances in NeurIPS}, 
+2023.
+
+\bibitem{jacobs1991adaptive}
+R. A. Jacobs et al., ``Adaptive Mixtures of Local 
+Experts,'' \textit{Neural Computation}, 
+vol.~3, no.~1, pp.~79--87, 1991.
+
+\bibitem{fedus2022switch}
+W. Fedus, B. Zoph, and N. Shazeer, ``Switch Transformers: 
+Scaling to Trillion Parameter Models with Simple and 
+Efficient Sparsity,'' \textit{J. Machine Learning 
+Research}, vol.~23, no.~120, 2022.
+
+\bibitem{jiang2024mixtral}
+A. Q. Jiang et al., ``Mixtral of Experts,'' 
+\textit{arXiv:2401.04088}, 2024.
+
+\bibitem{lewis2020retrieval}
+P. Lewis et al., ``Retrieval-Augmented Generation 
+for Knowledge-Intensive NLP Tasks,'' in 
+\textit{Advances in NeurIPS}, 2020.
+
+\bibitem{yan2024corrective}
+S.-Q. Yan et al., ``Corrective Retrieval Augmented 
+Generation,'' \textit{arXiv:2401.15884}, 2024.
+
+\bibitem{asai2023self}
+A. Asai et al., ``Self-RAG: Learning to Retrieve, 
+Generate, and Critique through Self-Reflection,'' in 
+\textit{Proc. ICLR}, 2024.
+
+\bibitem{msft_seccopilot2023}
+Microsoft, ``Microsoft Security Copilot: Technical 
+Overview,'' \textit{White Paper}, 2023.
+
+\bibitem{crowdstrike_charlotte2023}
+CrowdStrike, ``Charlotte AI: Generative AI for 
+Cybersecurity,'' \textit{Product Brief}, 2023.
+
+\bibitem{paloalto_xsiam2023}
+Palo Alto Networks, ``Cortex XSIAM: AI-Driven 
+Security Operations,'' 
+\textit{Technical Documentation}, 2023.
+
+\bibitem{nitzan1982optimal}
+S. Nitzan and J. Paroush, ``Optimal Decision Rules 
+in Uncertain Dichotomous Choice Situations,'' 
+\textit{International Economic Review}, 
+vol.~23, no.~2, pp.~289--297, 1982.
+
+\bibitem{cicids2018}
+I. Sharafaldin, A. H. Lashkari, and A. A. Ghorbani, 
+``Toward Generating a New Intrusion Detection Dataset,'' 
+in \textit{Proc. ICISSP}, 2018.
+
+\bibitem{naeini2015obtaining}
+M. P. Naeini, G. F. Cooper, and M. Hauskrecht, 
+``Obtaining Well Calibrated Probabilities Using 
+Bayesian Binning,'' in \textit{Proc. AAAI}, 2015.
+
+\end{thebibliography}

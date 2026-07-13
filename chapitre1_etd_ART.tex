@@ -1,0 +1,3280 @@
+\chapter{Étude préalable, état de l'art et analyse de l'existant}
+\fancyhead[L]{\leftmark}
+
+%====================================================
+\section{Introduction}
+
+Ce chapitre constitue le socle conceptuel et stratégique du mémoire. Il
+situe le projet \textit{SecureRAG Hub} dans son contexte, en fixe les
+objectifs et le périmètre, présente la plateforme proposée, décrit les
+concepts et technologies mobilisés, analyse les solutions existantes,
+puis expose la méthodologie de conception retenue. L'ensemble vise à
+justifier la valeur ajoutée du projet par rapport à ce qui existe déjà
+sur le marché.
+
+L'analyse menée dans ce chapitre repose sur trois familles de
+références. La première regroupe les travaux scientifiques sur les
+modèles de langage, les hallucinations et le RAG~\cite{
+vaswani_transformer_2017,bommasani_foundation_models_2021,
+lewis_rag_2020,gao_rag_survey_2024,ji_hallucination_survey_2023}. La
+deuxième réunit les référentiels de gouvernance, de sécurité et
+d'industrialisation~: NIST AI RMF, NIST SSDF, SLSA, OWASP LLM Top~10
+et recommandations Kubernetes/CIS~\cite{nist_ai_rmf_2023,
+nist_ssdf_800_218,slsa_spec_v1,owasp_llm_top10_2025,
+cis_kubernetes_benchmark,k8s_pod_security_standards}. La troisième
+comprend les documentations officielles des solutions étudiées, pour
+que la comparaison repose sur les capacités réellement annoncées par
+les éditeurs \cite{openai_enterprise_admin_2026,
+microsoft_copilot_studio_2026,aws_q_business_2026,
+google_agent_platform_2026,ibm_watsonx_2026,rasa_docs_2026,
+botpress_docs_2026,langchain_retrieval_2026,langgraph_agentic_rag_2026}.
+
+%====================================================
+\section{Cadre général du projet}
+
+\subsection{Cadre du projet}
+
+\textit{SecureRAG Hub} est une plateforme de chatbots métiers
+sécurisés, réalisée dans le cadre d'un Projet de Fin d'Études de
+Master DSIR. Elle répond à un besoin clairement identifié dans les
+organisations~: déployer des assistants spécialisés par domaine
+métier, tout en maîtrisant les accès, la traçabilité, les artefacts
+logiciels et les conditions de déploiement.
+
+Trois constats motivent ce projet. Le premier est l'adoption rapide de
+l'IA générative dans les usages professionnels, dont la diffusion est
+documentée par les rapports récents sur l'état de l'IA en
+entreprise~\cite{stanford_ai_index_2025,mckinsey_state_ai_2025}. Le
+deuxième est la sensibilité des informations qu'un chatbot
+d'entreprise peut manipuler~: données RH, demandes internes,
+incidents, documents confidentiels. Le troisième est l'exigence
+d'industrialisation~: une solution moderne ne doit pas seulement
+fonctionner sur le poste du développeur, elle doit être testée,
+scannée, conteneurisée, signée, déployée et validée de manière
+reproductible.
+
+Le projet adopte un scénario qualifié de \textit{production-like}. Il
+ne prétend pas remplacer une infrastructure cloud managée de
+production, mais il démontre localement les propriétés essentielles
+d'une plateforme moderne~: déploiement par digest immuable, validation
+runtime des images, contrôles Kubernetes, génération de rapports de
+sécurité, preuves de supply chain et constitution d'un support pack
+final.
+
+\subsection{Objectifs du projet}
+
+L'objectif général est de concevoir une plateforme de chatbots métiers
+sécurisés, déployable localement en mode \textit{production-like},
+dont la chaîne technique soit gouvernée et vérifiable, et dont
+l'architecture soit prête à intégrer une couche RAG/LLM dans une
+évolution future.
+
+Les objectifs spécifiques se déclinent sur trois plans.
+
+\paragraph{Plan applicatif.} Fournir un portail web avec gestion des
+utilisateurs, des rôles et des permissions~; un catalogue de chatbots
+métiers~; la préparation des conversations et de l'historique~;
+la supervision des incidents et des traces de sécurité.
+
+\paragraph{Plan architectural.} Construire une décomposition en
+microservices, des APIs REST contractualisées, un déploiement
+Kubernetes local fondé sur \texttt{kind}, et une registry interne
+joignable depuis le cluster.
+
+\paragraph{Plan DevSecOps.} Mettre en place une chaîne CI/CD Jenkins
+automatisée intégrant SAST, scan de secrets, scan de vulnérabilités,
+génération de SBOM, signature des images, promotion par digest,
+application de politiques Kubernetes durcies et production d'un
+support pack de preuves.
+
+\subsection{Périmètre et limites du projet}
+
+Le périmètre couvre la conception et la réalisation du portail web,
+des services applicatifs métiers, du schéma de données, du déploiement
+Kubernetes local, de la chaîne DevSecOps et de la documentation
+associée. Il inclut également la production des preuves techniques
+nécessaires à la défendabilité du projet en soutenance.
+
+Plusieurs limites sont assumées explicitement dans cette version,
+afin d'éviter toute confusion entre ce qui est démontré et ce qui est
+préparé.
+
+\begin{itemize}
+    \item Le projet ne vise pas à entraîner un modèle de langage.
+    \item Il ne vise pas à exploiter un LLM réel comme dépendance
+    obligatoire du scénario officiel.
+    \item Il ne fournit pas, dans la version actuelle, un moteur RAG
+    complet en production.
+    \item Certaines briques d'industrialisation avancées
+    (observabilité SRE enrichie au-delà du socle déjà déployé,
+    chiffrement de secrets SOPS/age rejoué, moteur RAG/LLM opéré)
+    sont préparées et documentées, mais leur maturité opérationnelle
+    complète dépend de travaux futurs.
+\end{itemize}
+
+Cette transparence permet de distinguer clairement ce qui relève
+d'une démonstration validée, d'une préparation architecturale et
+d'une perspective future.
+
+\begin{quote}
+\textbf{Note de cohérence inter-chapitres} : ce chapitre a été révisé
+pour tenir compte d'un audit direct du cluster Kubernetes du projet
+(\texttt{kubectl get pods -A}, \texttt{kubectl get applications -n
+argocd}, et diagnostics associés), documenté en détail dans le
+chapitre d'analyse comparative et d'évaluation scientifique de la
+chaîne DevSecOps. Plusieurs composants antérieurement classés
+\textit{Perspective} dans ce chapitre se sont révélés effectivement
+déployés et actifs~: ArgoCD, HashiCorp Vault et External Secrets
+Operator, Harbor (registre privé), cert-manager, OpenTelemetry,
+Tempo et Velero. Falco, dont l'activation faisait l'objet d'une
+réserve, a été confirmé actif après résolution d'une chaîne de trois
+obstacles techniques, également documentée dans ce même chapitre.
+Les statuts ci-dessous intègrent ces corrections, présentées selon
+un format uniforme~: nom du composant, preuve directe (pods,
+ressources ou export de configuration), et écart résiduel éventuel
+entre l'état observé et l'état cible.
+
+Cette révision met en évidence un écart méthodologique plus large,
+qui dépasse le seul cas de \textit{SecureRAG Hub}~: l'\textbf{état
+idéal décrit par une architecture documentée diffère systématiquement
+de l'état réellement observable sur un cluster en exploitation}, y
+compris pour un projet aussi rigoureusement suivi que celui-ci. Un
+composant peut être correctement conçu, déployé, puis rendu inactif
+par un détail d'exploitation (étiquette de nœud manquante,
+incompatibilité de noyau, chemin de configuration erroné) invisible
+à la seule lecture des manifestes. Ce chapitre en tire une règle de
+méthode~: aucune affirmation de statut ne devrait être retenue dans
+ce mémoire sans un artefact d'exécution correspondant, et cette
+discipline reste appliquée y compris lorsque la nouvelle preuve
+contredit une affirmation antérieure, plutôt que d'accumuler les deux
+versions sans arbitrage.
+\end{quote}
+
+%====================================================
+\section{Contexte de recherche industrielle et ingénierie des exigences}
+\label{sec:contexte_industriel}
+
+\subsection{Cadre d'expérimentation et exigences opérationnelles}
+
+L'évaluation empirique des concepts présentés dans cette thèse nécessite un cadre opérationnel réaliste, capable de simuler les contraintes de sécurité et de performance d'une infrastructure d'entreprise. Le projet \textit{SecureRAG Hub} a été mené en collaboration avec les équipes R\&D de \textit{DK Soft}, une entreprise spécialisée dans le développement logiciel et l'intégration de systèmes d'information. Ce cadre industriel a servi d'environnement de test pour évaluer l'applicabilité pratique de nos contributions face à des flux réels et des contraintes d'infrastructure strictes.
+
+Dans ce contexte, trois classes d'exigences contradictoires ont été identifiées comme fondamentales pour les architectures d'IA générative en entreprise :
+\begin{enumerate}
+    \item \textbf{La Souveraineté des Données et l'Isolation Multi-locataire :} L'obligation réglementaire et contractuelle d'empêcher les fuites d'informations sensibles (telles que les données de ressources humaines) vers des API tierces non maîtrisées.
+    \item \textbf{La Résilience face aux Injections de Prompts :} La protection contre les entrées malveillantes cherchant à contourner les instructions systèmes ou à exfiltrer des bases vectorielles par injections indirectes.
+    \item \textbf{La Performance et la Latence Décisionnelle :} La nécessité de maintenir une latence utilisateur acceptable (inférieure à 2 secondes pour le premier token généré) tout en appliquant des contrôles de sécurité cognitifs lourds.
+\end{enumerate}
+
+Le cadre d'expérimentation industrielle fourni par \textit{DK Soft} a permis de tester nos modèles de sécurité multi-agents sur des scénarios applicatifs concrets (assistant RH et assistant support informatique) déployés sur une infrastructure locale virtualisée mimant fidèlement un environnement de production.
+
+\subsection{Spécification formelle des contraintes d'infrastructure}
+
+L'infrastructure cible pour la validation de SecureRAG Hub répond aux critères des architectures \textit{Cloud-Native} modernes définis par la Cloud Native Computing Foundation (CNCF). La plateforme doit pouvoir s'exécuter de manière résiliente au sein d'un cluster Kubernetes local, impliquant les contraintes formelles suivantes :
+\begin{itemize}
+    \item \textbf{Gestion des Secrets :} Interdiction de stocker des clés d'API ou des certificats en clair dans le code ou les manifests (résolu par l'intégration de HashiCorp Vault).
+    \index{Vault}
+    \item \textbf{Contrôle d'Admission et Signature des Images :} Garantie de l'origine et de l'intégrité de chaque microservice déployé (résolu par la signature avec Cosign et la validation par politiques Kyverno au runtime).
+    \item \textbf{Observabilité Sûre :} Surveillance en continu du comportement du système sans dégradation notable des performances, en utilisant des sondes kernel eBPF (Falco) et un pipeline de télémétrie standardisé (Prometheus, Loki, Tempo).
+\end{itemize}
+
+
+%====================================================
+\section{Présentation générale du projet SecureRAG Hub}
+
+\subsection{Présentation de la plateforme}
+
+\textit{SecureRAG Hub} est une plateforme modulaire qui articule
+quatre dimensions habituellement traitées séparément~: l'usage
+applicatif, la gouvernance par rôles, la sécurité d'infrastructure et
+l'industrialisation DevSecOps. La plateforme repose sur trois couches
+complémentaires~:
+
+\begin{itemize}
+    \item une \textit{couche applicative} qui porte le portail web,
+    l'authentification, la gestion des utilisateurs et des rôles, le
+    catalogue de chatbots, la préparation des conversations et
+    l'audit~;
+    \item une \textit{couche d'exécution} fondée sur Kubernetes
+    (\texttt{kind} en local), responsable de l'isolation, du
+    scaling, de la résilience et des contrôles runtime~;
+    \item une \textit{couche DevSecOps} qui automatise la
+    construction, l'analyse, la signature, la promotion par digest,
+    la synchronisation GitOps et la production des preuves
+    techniques.
+\end{itemize}
+
+\subsection{Distinction entre SecureRAG Hub et SecureRAG Chatbot}
+
+Le projet manipule deux notions proches qu'il faut distinguer
+clairement.
+
+\textit{SecureRAG Hub} désigne la \textit{plateforme}~: portail,
+services applicatifs, infrastructure Kubernetes, chaîne DevSecOps,
+gouvernance par rôles et mécanismes de sécurité. C'est cet ensemble
+qui est démontré de bout en bout dans la version actuelle.
+
+\textit{SecureRAG Chatbot} désigne le \textit{cas d'usage
+conversationnel} hébergé par la plateforme. Dans la version actuelle,
+le chatbot est intégré au portail et fonctionne dans un scénario
+maîtrisé. Le moteur RAG/LLM qui lui donnera, à terme, sa pleine
+capacité conversationnelle est préparé architecturalement, mais il
+n'est pas opéré comme dépendance obligatoire du scénario officiel.
+
+Cette distinction est importante pour ne pas confondre la valeur
+réellement démontrée (la plateforme) et la perspective d'évolution
+(le moteur RAG/LLM).
+
+\subsection{Version démontrée et perspectives RAG/LLM}
+
+Pour éviter toute ambiguïté, le
+tableau~\ref{tab:version_actuelle_evolution} récapitule explicitement
+l'état de chaque composant du projet.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{|p{3.2cm}|Y|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Élément}} &
+\textcolor{white}{\textbf{Version actuelle démontrée}} &
+\textcolor{white}{\textbf{Évolution future}} \\
+\hline
+Portail web & Portail Laravel Blade fonctionnel avec vues
+différenciées par rôle. & Enrichissement UX, intégration de
+composants front modernes. \\
+\hline
+Gestion utilisateurs / rôles & Authentification, gestion des
+utilisateurs, rôles et permissions. & Délégation à un IdP externe
+(OIDC), MFA. \\
+\hline
+Catalogue de chatbots & Catalogue gouverné, association rôle /
+chatbot, visibilité conditionnée. & Métadonnées enrichies,
+versionnement des assistants. \\
+\hline
+Conversations & Préparation du modèle de conversations et
+historique. & Orchestration conversationnelle complète avec contexte
+multi-tours. \\
+\hline
+Audit sécurité & Journalisation des événements, vue de supervision
+des incidents. & Corrélation d'événements, alerting avancé. \\
+\hline
+DevSecOps & Pipeline Jenkins avec SAST, scan de secrets, scan de
+vulnérabilités, SBOM, signature, promotion par digest, GitOps
+ArgoCD. & Attestations in-toto étendues, métriques DORA,
+résorption des écarts de synchronisation ArgoCD constatés. \\
+\hline
+Kubernetes & Cluster \texttt{kind} local, déploiement par
+Kustomize, NetworkPolicies, \texttt{securityContext} durci. &
+Cluster cible production, observabilité SRE enrichie. \\
+\hline
+SBOM / signature & SBOM CycloneDX généré par Syft, signature
+Cosign, vérification d'admission Kyverno. & Provenance SLSA niveau
+supérieur, politique d'attestations étendue. \\
+\hline
+RAG & Architecture préparée~: contrats, séparation des
+responsabilités. & Moteur RAG complet (chunking, embeddings,
+reranking, évaluation). \\
+\hline
+LLM & Non opéré comme dépendance du scénario officiel. & Intégration
+d'un LLM réel (hébergé ou local), avec garde-fous. \\
+\hline
+VectorStore Qdrant & Manifeste posé, base préparée mais non
+sollicitée par le scénario démontré. & Indexation documentaire,
+recherche dense pour le RAG. \\
+\hline
+\end{tabularx}
+\caption{Version actuelle démontrée et perspectives d'évolution.}
+\label{tab:version_actuelle_evolution}
+\end{table}
+
+Le projet livre donc une plateforme sécurisée et industrialisée, sur
+laquelle un moteur RAG complet peut être intégré sans remettre en
+cause la gouvernance ni la chaîne DevSecOps.
+
+%====================================================
+\section{Concepts, technologies et outils mobilisés dans
+SecureRAG Hub}
+\label{sec:outils_mobilises}
+
+\subsection{Vue d'ensemble~: une chaîne d'outils, pas un outil isolé}
+
+L'une des caractéristiques structurantes de \textit{SecureRAG Hub}
+réside dans le fait que la plateforme ne repose pas sur un outil
+unique, mais sur une chaîne complète d'outils articulés entre eux.
+Chaque famille couvre un maillon précis du cycle de vie logiciel, du
+code source jusqu'à la preuve d'exécution. La valeur du projet
+provient moins de chaque outil pris isolément que de la cohérence de
+leur enchaînement.
+
+Treize familles d'outils ont été mobilisées~:
+
+\begin{itemize}
+    \item gouvernance et intégration continue~;
+    \item analyse de sécurité~;
+    \item build, registry et chaîne d'approvisionnement~;
+    \item SBOM et signature~;
+    \item déploiement Kubernetes~;
+    \item GitOps et déploiement continu~;
+    \item sécurité runtime et contrôle d'admission~;
+    \item gestion des certificats et chiffrement en transit~;
+    \item secrets, données et résilience~;
+    \item observabilité et SRE~;
+    \item preuves techniques et readiness finale~;
+    \item IA, RAG et vectorisation documentaire~;
+    \item sécurité de l'IA et du RAG.
+\end{itemize}
+
+Dans cette section, les outils sont présentés principalement selon
+leur rôle dans la chaîne globale. Lorsque cela est nécessaire,
+notamment pour les éléments IA/RAG et les extensions futures, une
+distinction est faite entre les composants démontrés, préparés ou
+envisagés comme perspectives d'évolution.
+
+Le chapitre reste à un niveau conceptuel et stratégique. Les détails
+d'implémentation (chemins, scripts, ports, manifests, paramètres
+précis) sont reportés dans les chapitres de conception et de
+réalisation ainsi que dans les annexes techniques.
+
+\subsection{Gouvernance et intégration continue}
+
+La gouvernance du code et la chaîne d'intégration continue
+constituent le premier maillon de la chaîne DevSecOps. Cette famille
+regroupe les outils qui permettent de versionner le code source, de
+suivre les modifications, de valider les contributions et de
+déclencher les pipelines d'analyse et de construction.
+
+\textit{Git} assure le versionnement local du code. \textit{GitHub}
+héberge les dépôts distants et orchestre la collaboration. La logique
+de branches Git (branches de fonctionnalité, branche d'intégration,
+branche principale) structure l'évolution du code et isole les
+travaux en cours. Les \textit{Pull Requests} matérialisent la demande
+de fusion entre branches, et soumettent chaque contribution à une
+revue ainsi qu'à un ensemble de vérifications automatisées avant
+intégration.
+
+\textit{Jenkins} est l'autorité officielle de CI/CD. Il consomme les
+événements émis par GitHub (push, ouverture de PR) et déclenche les
+pipelines, lesquels exécutent les tests, les analyses de sécurité,
+les constructions d'images et les promotions. Des \textit{Quality
+Gates} placés dans les pipelines bloquent la progression en cas de
+non-conformité~: couverture de tests insuffisante, secrets détectés,
+vulnérabilités critiques. Les rapports de tests produits sont
+archivés comme artefacts, à la fois pour le suivi qualité courant et
+pour la production de preuves.
+
+La gestion rigoureuse de l'historique du code (commits atomiques,
+messages explicites, conservation des PR fusionnées) garantit la
+traçabilité~: à tout instant, il est possible de remonter du
+comportement observé en production jusqu'au commit qui l'a introduit,
+en passant par l'image, le digest et le pipeline de validation
+associés.
+
+\subsection{Analyse de sécurité}
+
+L'analyse de sécurité est appliquée le plus tôt possible dans le
+cycle, selon le principe de \textit{shift-left}. Elle agit sur trois
+plans complémentaires~: le code source, les fichiers du dépôt et les
+images conteneurisées.
+
+\textit{Semgrep} effectue l'analyse statique du code applicatif. Il
+recherche des motifs problématiques connus (mauvaise gestion des
+entrées, fonctions dangereuses, configurations laxistes) à partir
+d'un ensemble de règles, qui peut être enrichi par des règles propres
+au projet. \textit{Gitleaks} parcourt l'historique et les fichiers
+courants à la recherche de secrets accidentellement versionnés
+(clés API, jetons, mots de passe). \textit{Trivy} couvre le scan de
+vulnérabilités à deux niveaux~: en mode \textit{filesystem} sur les
+dépendances avant la construction de l'image, et en mode
+\textit{image} sur l'artefact produit. Les CVE détectées sont
+classées par sévérité, et un seuil bloquant est appliqué dans les
+pipelines. Un rapport d'exécution réel de ces trois outils (17 juin
+2026) confirme zéro \textit{finding} SAST, zéro secret et zéro CVE
+sur le périmètre de production (les cinq microservices Laravel),
+détaillé dans le chapitre d'évaluation DevSecOps.
+
+Les rapports produits par ces outils servent simultanément trois
+finalités~: alimenter les Quality Gates de la CI, constituer des
+preuves de sécurité dans le support pack final, et nourrir un
+\textit{security backlog} qui trace les exceptions acceptées
+(fichiers \texttt{.trivyignore}, \texttt{.gitleaks.toml}). Cette
+explicitation des exceptions est importante~: elle évite que la
+politique de sécurité ne dérive sans contrôle au gré des dérogations
+ponctuelles.
+
+\subsection{Build, registry et chaîne d'approvisionnement}
+
+Cette famille garantit que l'artefact construit, scanné, signé et
+déployé reste le même tout au long de la chaîne. Elle s'appuie sur le
+principe d'immuabilité et sur la référence systématique par
+empreinte.
+
+\textit{Docker} est l'outil de conteneurisation. Les
+\textit{Dockerfiles} décrivent la construction des images selon une
+logique multi-étapes (compilation, puis image finale minimale), ce
+qui réduit la surface d'attaque. Les images produites respectent le
+format OCI (\textit{Open Container Initiative}), standard
+interopérable entre Docker et Kubernetes. \textit{Harbor} héberge ces
+images comme registre privé du projet, confirmé actif sur le cluster
+(huit composants~: \textit{core}, base de données, \textit{jobservice},
+\textit{nginx}, portail, \textit{redis}, \textit{registry} et un
+scanner Trivy intégré), et reste joignable depuis le cluster
+\texttt{kind}.
+
+Deux disciplines structurent la chaîne d'approvisionnement. La
+première est l'\textit{immuabilité des tags}~: les tags mutables
+(\texttt{:latest} et assimilés) sont refusés en production-like, car
+ils peuvent désigner deux images différentes au cours du temps. La
+seconde est la référence par \textit{digest SHA-256}~: une image y
+est désignée par son empreinte cryptographique, qui ne change que si
+le contenu binaire change. C'est cette empreinte qui circule dans la
+chaîne.
+
+Sur ce socle reposent deux règles complémentaires. La
+\textit{promotion digest-first} impose que seul un digest déjà
+vérifié soit promu à l'étape suivante (test, recette, production)~;
+aucune promotion par tag n'est tolérée. Le \textit{déploiement
+no-rebuild} interdit toute reconstruction de l'image entre la
+signature et l'exécution~: ce qui s'exécute est exactement ce qui a
+été scanné et signé. Ces deux règles permettent de garantir, de bout
+en bout, l'identité entre l'image validée et l'image déployée.
+
+\subsection{SBOM et signature}
+
+La sécurité de la chaîne d'approvisionnement logicielle suppose à la
+fois de savoir ce que contient un artefact et de pouvoir prouver son
+origine. Deux outils complémentaires couvrent ces deux besoins.
+
+\textit{Syft} génère le SBOM (\textit{Software Bill of Materials}),
+inventaire exhaustif des composants logiciels embarqués dans une
+image~: paquets, versions, licences. Le SBOM est produit au format
+\textit{CycloneDX}, standard largement adopté et lisible par les
+outils de gouvernance. Il sert à la fois aux audits de conformité, à
+la veille de vulnérabilités (recherche rétroactive de CVE sur les
+composants identifiés) et à l'inventaire des licences.
+
+\textit{Cosign} signe les images conteneurisées en produisant une
+signature détachée vérifiable avec une clé publique. La vérification
+de signature peut intervenir à plusieurs moments~: dans la chaîne
+CI/CD avant promotion, et au moment de l'admission de la ressource
+dans le cluster. Cette double vérification garantit que seules les
+images signées par une clé reconnue peuvent être exécutées. Les
+\textit{attestations in-toto}, qui rattachent un artefact (SBOM,
+rapport de scan, signature) à un digest précis, sont préparées dans
+le projet et constituent une perspective d'enrichissement vers un
+niveau SLSA supérieur.
+
+\subsection{Déploiement Kubernetes}
+
+Le déploiement de la plateforme s'appuie sur \textit{Kubernetes},
+orchestrateur de conteneurs qui gère le placement, le réseau interne,
+la résilience et la montée en charge. La distribution \textit{kind}
+(\textit{Kubernetes IN Docker}) permet d'exécuter un cluster
+intégralement local, dans des conteneurs Docker, sans dépendance à
+une infrastructure cloud externe.
+
+La configuration des charges de travail est gérée de manière
+déclarative à l'aide de \textit{manifests} YAML, organisés par
+\textit{Kustomize} en une base commune et plusieurs overlays adaptés
+aux environnements (démo, dev, production-like). Les ressources
+principales mobilisées sont les \textit{namespaces} (cloisonnement
+logique), les \textit{Deployments} (état souhaité d'un service), les
+\textit{Services} (adresses stables internes au cluster), les
+\textit{ConfigMaps} (paramètres non sensibles) et les \textit{Secrets
+Kubernetes} (valeurs sensibles consommées par les services).
+
+La robustesse opérationnelle repose sur les sondes Kubernetes~: la
+\textit{startupProbe} tolère un démarrage lent, la
+\textit{readinessProbe} retire un Pod du trafic tant qu'il n'est pas
+prêt à servir, et la \textit{livenessProbe} redémarre un Pod
+considéré comme bloqué. Enfin, la registry (Harbor) est rendue
+joignable depuis le cluster, condition nécessaire pour que les Pods
+puissent tirer les images promues par digest.
+
+\subsection{GitOps et déploiement continu}
+\label{subsec:gitops_etude_prealable}
+
+Cette famille, absente des versions antérieures de ce chapitre,
+couvre la synchronisation automatisée entre l'état déclaré dans Git
+et l'état observé du cluster.
+
+\textit{ArgoCD} est confirmé actif sur le cluster du projet~: sept
+composants (\textit{application-controller}, \textit{server},
+\textit{repo-server}, \textit{dex-server}, \textit{redis},
+\textit{notifications-controller}, \textit{image-updater}) et
+vingt-trois ressources \textit{Application} déclarées, couvrant
+notamment Harbor, cert-manager, Kyverno, la pile d'observabilité et
+Velero. L'\textit{Image Updater} associé détecte automatiquement les
+nouvelles versions d'images promues par digest.
+
+\begin{quote}
+\textbf{Point de vigilance} : plusieurs applications ArgoCD
+présentent, à la date du dernier export, un statut \texttt{OutOfSync}
+ou \texttt{Unknown}, et l'application couvrant l'observabilité est en
+statut \texttt{Progressing} plutôt que \texttt{Healthy}. Ce chapitre
+retient donc ArgoCD comme \textit{réalisé et actif}, sans affirmer une
+synchronisation intégralement stabilisée~: le détail de ces écarts est
+développé dans le chapitre d'évaluation DevSecOps.
+\end{quote}
+
+L'\textit{Argo Rollouts} (déploiement progressif Canary/Blue-Green),
+parfois envisagé pour ce type de plateforme, n'a pas été retrouvé
+actif sur le cluster et relève d'une \textit{perspective}
+d'évolution, non d'un composant démontré.
+
+\subsection{Sécurité runtime et contrôle d'admission}
+
+La sécurité runtime regroupe les contrôles qui s'appliquent au
+moment de l'admission des ressources dans le cluster et durant leur
+exécution. Cette famille traduit en pratique le principe du moindre
+privilège.
+
+\textit{Kyverno} est le moteur d'admission control retenu. Ses
+politiques (\textit{ClusterPolicies}) sont écrites en YAML, au même
+format que les autres ressources Kubernetes. Le mode \textit{Audit}
+consigne les violations sans bloquer la création des ressources, ce
+qui permet d'observer l'impact d'une politique avant activation. Le
+mode \textit{Enforce} refuse les ressources non conformes. Les
+\textit{PolicyReports} produits par Kyverno listent les violations
+détectées et constituent une source de preuves~; un extrait réel de
+ces rapports (24--25 juin 2026) documente 54 contrôles réussis sans
+échec sur les composants observés. La règle
+\textit{verifyImages} exige une signature Cosign valide sur chaque
+image admise dans le cluster~: c'est elle qui ferme la boucle entre
+la signature produite à la construction et l'exécution dans le
+cluster.
+
+\textit{Falco} capture les appels système via une sonde eBPF et les
+confronte à des règles déclaratives de comportement anormal. Après
+une chaîne de trois obstacles techniques diagnostiqués puis résolus
+(défaut de \textit{scheduling}, incompatibilité du driver eBPF
+\textit{legacy} avec le noyau hôte, échec de vérification d'un
+programme eBPF spécifique en mode \textit{modern eBPF}), Falco est
+confirmé actif et produit des alertes réelles, y compris des
+correspondances MITRE ATT\&CK et PCI-DSS. Le détail de ce diagnostic
+figure dans le chapitre d'évaluation DevSecOps. \textit{Tetragon}
+complète Falco par une capacité d'application active au niveau du
+noyau, sur le même principe eBPF, et reste au statut préparé.
+
+Les \textit{NetworkPolicies} appliquent une segmentation réseau
+\textit{deny-all} par défaut~: aucun flux n'est autorisé sauf
+explicitement déclaré. Le \textit{RBAC Kubernetes} restreint les
+droits accordés aux \textit{ServiceAccounts} utilisés par les Pods~;
+un rôle de lecture seule, par exemple, suffit aux collecteurs de
+preuves. Le bloc \textit{SecurityContext} durcit chaque Pod par un
+ensemble de directives~: \texttt{runAsNonRoot} interdit l'exécution
+en root, \texttt{readOnlyRootFilesystem} verrouille le système de
+fichiers racine, \texttt{allowPrivilegeEscalation: false} empêche
+l'élévation de privilèges, \texttt{capabilities.drop: ["ALL"]}
+supprime toutes les capabilities Linux, et le profil seccomp
+\texttt{RuntimeDefault} filtre les appels système jugés dangereux.
+Enfin, les \textit{ResourceQuota} plafonnent les ressources
+consommables à l'échelle d'un namespace et les \textit{LimitRange}
+fixent des limites par Pod ou conteneur, ce qui empêche un composant
+non plafonné d'absorber les ressources du cluster.
+
+\subsection{Gestion des certificats et chiffrement en transit}
+\label{subsec:certmanager_etude_prealable}
+
+Cette famille, également absente des versions antérieures de ce
+chapitre, couvre l'émission et le renouvellement automatisés des
+certificats TLS internes au cluster.
+
+\textit{cert-manager} est confirmé actif (trois composants~:
+contrôleur principal, \textit{cainjector}, \textit{webhook}) et
+s'inscrit dans une discipline de chiffrement en transit cohérente
+avec les principes \textit{Zero Trust} évoqués pour la
+communication inter-services. Le périmètre exact des certificats
+gérés (autorité de certification utilisée, services couverts) reste
+à documenter précisément dans le chapitre de conception.
+
+\subsection{Secrets, données et résilience}
+
+Cette famille couvre la gestion des secrets, la persistance des
+données et les mécanismes de sauvegarde et de restauration.
+
+Les \textit{Secrets Kubernetes} natifs portent les valeurs sensibles
+consommées par les services applicatifs (mots de passe de base de
+données, clés internes). Leur usage est réalisé dans la version
+actuelle. Les outils \textit{SOPS} (chiffrement de fichiers de
+secrets) et \textit{age} (algorithme de chiffrement à clé publique
+utilisé par SOPS) sont préparés et documentés, mais leur opération
+réelle (chiffrement systématique, rotation périodique du destinataire)
+reste dépendante de l'environnement~; ils sont donc classés en
+\textit{préparé}.
+
+\textit{HashiCorp Vault} et l'\textit{External Secrets Operator}
+sont désormais confirmés actifs sur le cluster du projet (pod
+\texttt{securerag-vault-0}, injecteur d'agent Vault, et trois
+composants ESO), corrigeant leur classement antérieur en
+\textit{perspective}. Vault centralise le stockage des secrets~; ESO
+synchronise ces secrets vers les ressources Kubernetes natives. Un
+écart de synchronisation ArgoCD (statut \texttt{OutOfSync}) est
+toutefois documenté sur ces deux applications et reste à
+investiguer avant la soutenance.
+
+La persistance des données métiers est assurée par \textit{PostgreSQL},
+SGBD relationnel déployé en production-like. La résilience repose sur
+une stratégie de sauvegarde à deux niveaux, désormais tous deux
+confirmés réalisés~: un \textit{CronJob} Kubernetes déclenche
+périodiquement \texttt{pg\_dump} sur les bases du projet, produit les
+fichiers de sauvegarde correspondants et calcule leurs empreintes
+dans un fichier \texttt{SHA256SUMS}~; un \textit{test de
+restauration} restitue ensuite ces sauvegardes dans un namespace
+éphémère et vérifie le nombre de lignes attendues. \textit{Velero},
+antérieurement présenté dans ce chapitre comme une alternative
+étudiée puis écartée au profit de \texttt{pg\_dump}, est en réalité
+également déployé et actif (agent de nœud et composant principal
+confirmés)~: il assure une sauvegarde complémentaire au niveau du
+cluster (ressources Kubernetes, volumes persistants), distincte de la
+sauvegarde applicative ciblée par \texttt{pg\_dump}. Cette correction
+est développée dans le chapitre d'évaluation DevSecOps.
+
+\subsection{Observabilité et SRE}
+
+L'observabilité permet de comprendre l'état du système à partir de
+ses sorties~: métriques, logs, traces, alertes.
+
+La pile déployée associe \textit{Prometheus} (collecte et stockage
+des métriques exposées par les services sur leur point d'entrée
+\texttt{/metrics}), \textit{Loki} (centralisation des logs avec
+rétention configurée), \textit{Grafana} (visualisation des métriques
+et des logs dans des dashboards) et \textit{Alertmanager} (réception,
+déduplication et routage des alertes émises par Prometheus). Deux
+composants supplémentaires, absents des versions antérieures de ce
+chapitre, sont désormais confirmés actifs~: \textit{OpenTelemetry
+Collector}, qui centralise la collecte de traces, et \textit{Tempo},
+qui les stocke et les rend consultables. L'ensemble de cette pile est
+donc désormais classé \textit{réalisé} plutôt que \textit{préparé}.
+
+\begin{quote}
+\textbf{Point de vigilance} : l'application ArgoCD couvrant cette
+pile affiche un statut \texttt{Progressing} plutôt que
+\texttt{Healthy} à la date du dernier export~; ce chapitre ne peut
+donc pas affirmer une exploitation pleinement stabilisée. La
+définition d'\textit{indicateurs SLO} et l'exploitation continue en
+mode SRE restent des perspectives d'enrichissement, distinctes du
+déploiement technique de la pile lui-même.
+\end{quote}
+
+Les exercices de type \textit{chaos lite}, qui provoquent une panne
+contrôlée (suppression d'un Pod, surcharge légère) pour vérifier le
+comportement des PDB, du HPA et des alertes, restent une perspective
+non encore mise en œuvre.
+
+\subsection{Preuves techniques et readiness finale}
+
+La capacité à produire des preuves techniques exploitables constitue
+l'un des marqueurs de maturité du projet et l'une de ses valeurs
+ajoutées par rapport à des solutions fermées. Cette famille rassemble
+les outils et les livrables qui matérialisent cette traçabilité.
+
+Les \textit{evidence collectors} (collecteurs de preuves) agrègent
+automatiquement les artefacts produits aux différentes étapes~:
+résultats de tests, rapports de scan, SBOM, signatures, manifests
+appliqués, captures de validation runtime. Ces artefacts sont
+organisés en plusieurs livrables.
+
+Les \textit{validation reports} attestent que le scénario fonctionnel
+a bien été exécuté avec les résultats attendus. Les \textit{security
+reports} consolident les résultats des analyses Semgrep, Gitleaks,
+Trivy et des contrôles Kyverno. Le \textit{readiness report} évalue
+la maturité de la plateforme sur plusieurs axes (sécurité,
+résilience, observabilité, gouvernance). Ces éléments sont finalement
+agrégés dans un \textit{support pack}, archive autoporteuse qui
+rassemble toutes les preuves nécessaires à l'évaluation, ainsi que
+dans un \textit{final validation summary} synthétisant l'état global
+de la plateforme à un instant donné. Un \textit{production readiness
+report} évalue spécifiquement la préparation à un usage de type
+production.
+
+Ces livrables ne sont pas un ornement documentaire~: ils permettent
+de défendre objectivement le projet en soutenance, en montrant que
+chaque affirmation s'appuie sur un artefact reproductible.
+
+\subsection{IA, RAG et vectorisation documentaire}
+
+La couche IA et RAG appelle une distinction particulièrement
+rigoureuse entre ce qui est réalisé, préparé et perspective. Le
+scénario officiel de la version actuelle ne dépend pas d'un moteur
+RAG complet ni d'un LLM réel~; cette décision a été explicitée dans
+la section~\ref{tab:version_actuelle_evolution} et est ici précisée
+outil par outil.
+
+Sur le plan conceptuel, un \textit{LLM} (\textit{Large Language
+Model}) produit du texte à partir d'un prompt, et le \textit{RAG}
+(\textit{Retrieval-Augmented Generation}) enrichit ce prompt par des
+passages pertinents récupérés dans une base documentaire. Ces deux
+concepts structurent la cible architecturale du projet.
+
+Sur le plan outillé, \textit{Ollama} est identifié comme runtime
+local pour héberger un LLM open source~; les modèles candidats sont
+\textit{Llama~3} et \textit{Mistral}. Aucun de ces composants n'est
+opéré comme dépendance obligatoire du scénario officiel, ni retrouvé
+actif sur le cluster~; ils constituent des \textit{perspectives}. La
+base vectorielle \textit{Qdrant}, destinée à stocker les embeddings
+documentaires, est posée sous forme de manifeste mais n'est pas
+sollicitée par le scénario démontré, ni retrouvée active sur le
+cluster~; elle est donc classée \textit{préparée}.
+
+Les briques fonctionnelles d'un pipeline RAG complet
+(\textit{embeddings} génération vectorielle des passages,
+\textit{chunking} découpage des documents en passages homogènes,
+\textit{retrieval} recherche par similarité dans la base
+vectorielle, \textit{reranking} réordonnancement des passages
+récupérés, \textit{prompt enrichi} assemblage du contexte avec la
+question utilisateur) sont prévues architecturalement mais relèvent
+des \textit{perspectives} d'évolution. L'\textit{orchestrateur LLM}
+qui assemblerait ces étapes, ainsi que le \textit{Security-Auditor
+IA} chargé d'inspecter la réponse du LLM avant restitution à
+l'utilisateur, sont \textit{préparés} au niveau des contrats de
+service.
+
+Les bibliothèques d'orchestration candidates sont
+\textit{LangChain} et \textit{LangGraph} (chaînes et graphes
+d'exécution pour les workflows LLM, RAG et agentiques) ainsi que
+\textit{LlamaIndex} (gestion documentaire et indexation orientée
+LLM). Un modèle d'embedding local, fondé sur la famille
+\textit{Sentence Transformers}, pourra être retenu pour préserver la
+souveraineté des contenus indexés. Toutes ces bibliothèques relèvent
+des \textit{perspectives}.
+
+\subsection{Architecture Multi-Agent RAG envisagée}
+\label{subsec:multiagent_rag_perspective}
+
+Le choix d'une architecture RAG cible suppose de situer les options
+disponibles selon leur degré de sophistication. Le
+tableau~\ref{tab:comparaison_types_rag} compare quatre approches
+couramment distinguées dans la littérature et la pratique
+industrielle, et positionne le choix retenu pour \textit{SecureRAG
+Hub}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{2.8cm}|Y|p{2.6cm}|p{2.6cm}|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Type de RAG}} &
+\textcolor{white}{\textbf{Principe}} &
+\textcolor{white}{\textbf{Atout principal}} &
+\textcolor{white}{\textbf{Limite principale}} \\
+\hline
+RAG basique (\textit{Naive RAG}) & Une seule passe~: recherche
+vectorielle par similarité, puis génération directe à partir des
+passages récupérés. & Simplicité d'implémentation, latence faible. &
+Aucune reformulation ni vérification~; sensible aux requêtes
+ambiguës ou aux documents non pertinents. \\
+\hline
+RAG hybride (\textit{Hybrid RAG}) & Combine recherche vectorielle
+dense et recherche lexicale (BM25/TF-IDF), avec fusion des scores. &
+Meilleur rappel sur les termes exacts (identifiants, acronymes) en
+complément du sens. & Complexité de calibration de la fusion des
+scores~; toujours une seule passe de récupération. \\
+\hline
+Agentic RAG & Un agent unique raisonne sur la requête,
+reformule, choisit des outils et effectue plusieurs cycles de
+récupération avant de composer la réponse. & Meilleure gestion des
+requêtes multi-étapes et des questions ambiguës. & Latence et coût
+plus élevés~; un seul point de vue, non spécialisé par domaine. \\
+\hline
+Multi-Agent RAG & Plusieurs agents spécialisés, chacun pouvant
+implémenter un cycle Agentic RAG, collaborent sous supervision
+d'un orchestrateur. & Spécialisation, traçabilité des décisions,
+extensibilité par ajout d'agents. & Complexité d'orchestration,
+gestion de contexte partagé, coût en ressources le plus élevé des
+quatre approches. \\
+\hline
+\rowcolor{HeaderBlue!8}
+\textit{Cible SecureRAG Hub} & \textbf{Agentic RAG + Multi-Agent
+RAG} combinés~: agent superviseur et six agents spécialisés,
+chacun capable de raisonner et de récupérer sur son propre
+périmètre. & Cohérence avec la nature multi-domaine de la
+plateforme (sécurité, Kubernetes, CI/CD, observabilité,
+conformité). & Statut Perspective~: aucun de ces agents n'est
+implémenté à ce stade~; validation empirique requise avant toute
+présentation comme composant opéré. \\
+\hline
+\end{tabularx}
+\caption{Comparaison des approches RAG et positionnement de la
+cible retenue pour SecureRAG Hub (perspective de conception).}
+\label{tab:comparaison_types_rag}
+\end{table}
+
+Ce positionnement n'est pas arbitraire~: le RAG basique ou hybride
+suffirait à un cas d'usage de question-réponse documentaire simple,
+mais ne permettrait pas de traiter une question transverse
+mobilisant plusieurs domaines techniques distincts (par exemple
+« pourquoi mon déploiement est-il bloqué après le pipeline ? »,
+qui touche simultanément CI/CD, Kubernetes et sécurité). La
+combinaison Agentic RAG et Multi-Agent RAG est la seule des quatre
+approches à permettre nativement cette décomposition par domaine,
+ce qui justifie sa sélection comme cible malgré son coût
+d'orchestration plus élevé.
+
+Au-delà d'un moteur RAG monolithique, une architecture à agents
+spécialisés est envisagée comme cible pour le futur
+\textit{LLM-Orchestrator}. Deux notions complémentaires structurent
+cette proposition. L'\textit{Agentic RAG} désigne la capacité d'un
+agent unique à raisonner sur une requête, choisir dynamiquement des
+outils, effectuer plusieurs cycles de récupération documentaire et
+composer une réponse. Le \textit{Multi-Agent RAG} désigne une
+organisation où plusieurs agents spécialisés collaborent sous la
+supervision d'un orchestrateur~: chaque agent spécialisé peut
+lui-même implémenter un cycle Agentic RAG sur son périmètre propre.
+
+\begin{quote}
+\textbf{Statut} : cette architecture est une \textit{perspective de
+conception}, non un composant implémenté. Elle prolonge les briques
+déjà identifiées (\textit{LLM-Orchestrator}, \textit{Security-Auditor
+IA}, LangChain/LangGraph) sans en changer le statut.
+\end{quote}
+
+La déclinaison envisagée pour \textit{SecureRAG Hub}, cohérente avec
+la nature DevSecOps et cybersécurité de la plateforme, comprendrait
+un agent superviseur et six agents spécialisés~: récupération
+documentaire, sécurité, Kubernetes, CI/CD, observabilité et
+conformité. Le rôle précis et les sources sollicitées par chacun sont
+détaillés dans le tableau~\ref{tab:agents_multiagent_rag}.
+
+Chaque agent spécialisé effectuerait son propre cycle Agentic RAG
+(reformulation de la sous-requête, récupération documentaire,
+appel d'outils spécifiques à son domaine, synthèse locale), avant que
+l'agent superviseur n'agrège ces résultats en une réponse finale.
+
+\begin{figure}[htbp]
+\centering
+\scriptsize
+\resizebox{0.85\textwidth}{!}{
+\begin{tikzpicture}[
+    node distance=0.5cm and 0.4cm,
+    sup/.style={draw, rectangle, rounded corners, align=center, fill=HeaderBlue, text=white, font=\bfseries,
+        minimum width=4cm, minimum height=1cm, inner sep=3pt},
+    agent/.style={draw, rectangle, rounded corners, dashed, align=center, fill=HeaderBlue!12,
+        minimum width=2.6cm, minimum height=1cm, inner sep=3pt},
+    agg/.style={draw, rectangle, rounded corners, align=center, fill=LightGreen,
+        minimum width=4cm, minimum height=1cm, inner sep=3pt},
+    arrow/.style={-stealth, thick}
+]
+    \node[sup] (sup) at (0,2.2) {Agent Superviseur\\\scriptsize (perspective)};
+    \node[agent] (ret) at (-7.5,0) {Récupération\\documentaire};
+    \node[agent] (sec) at (-4.5,0) {Sécurité};
+    \node[agent] (k8s) at (-1.5,0) {Kubernetes};
+    \node[agent] (cicd) at (1.5,0) {CI/CD};
+    \node[agent] (obs) at (4.5,0) {Observabilité};
+    \node[agent] (comp) at (7.5,0) {Conformité};
+    \node[agg] (agg) at (0,-2.2) {Agrégation \& résolution\\des conflits};
+    \foreach \n in {ret, sec, k8s, cicd, obs, comp}
+        \draw[arrow] (sup) -- (\n);
+    \foreach \n in {ret, sec, k8s, cicd, obs, comp}
+        \draw[arrow] (\n) -- (agg);
+\end{tikzpicture}
+}
+\caption{Architecture Multi-Agent RAG envisagée pour le futur
+LLM-Orchestrator — perspective de conception, non implémentée.}
+\label{fig:multiagent_rag}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{2.8cm}|p{4.4cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Agent}} &
+\textcolor{white}{\textbf{Rôle}} &
+\textcolor{white}{\textbf{Sources / outils sollicités}} \\
+\hline
+Superviseur & Décomposition de la requête, répartition entre agents,
+fusion et arbitrage des réponses. & Aucune source directe~;
+orchestration des autres agents. \\
+\hline
+Récupération documentaire & Recherche par similarité dans la base
+documentaire du projet. & Qdrant (préparé), embeddings. \\
+\hline
+Sécurité & Analyse des résultats de sécurité statique et
+d'admission. & Semgrep, Gitleaks, Trivy, PolicyReports Kyverno. \\
+\hline
+Kubernetes & Analyse des manifestes et de l'état du cluster. &
+API Kubernetes, événements, Kustomize. \\
+\hline
+CI/CD & Analyse des journaux de pipeline et de synchronisation
+GitOps. & Journaux Jenkins, statuts d'Applications ArgoCD. \\
+\hline
+Observabilité & Corrélation des métriques, logs, traces et
+alertes runtime. & Prometheus, Loki, Tempo, alertes Falco. \\
+\hline
+Conformité & Consolidation des preuves et rapports de gouvernance.
+& Support pack, security reports, readiness report. \\
+\hline
+\end{tabularx}
+\caption{Rôle et sources de données envisagés pour chaque agent de
+l'architecture Multi-Agent RAG (perspective).}
+\label{tab:agents_multiagent_rag}
+\end{table}
+
+Cette architecture présente des avantages de spécialisation, de
+traçabilité des décisions et d'extensibilité (ajout d'un agent sans
+modification des autres), au prix d'une complexité d'orchestration,
+d'une gestion de contexte partagé plus exigeante, et d'une
+consommation de ressources (appels LLM, latence) supérieure à celle
+d'un moteur RAG monolithique. Sa validation empirique, si elle est
+retenue comme axe de travaux futurs, devrait suivre la même
+discipline de preuve que celle déjà appliquée à la couche
+\texttt{ai-security/} dans le chapitre d'évaluation DevSecOps~:
+protocole de test, baselines et mesures réelles avant toute
+présentation comme composant opéré.
+
+\subsection{Pipeline cible de vectorisation documentaire}
+
+La vectorisation documentaire est une architecture cible préparée.
+Elle décrit la transformation à appliquer aux documents internes
+pour les rendre exploitables par le futur moteur RAG. Dans la
+version actuelle, ce pipeline n'est pas opéré~; sa définition
+constitue toutefois une exigence de conception qui oriente les choix
+architecturaux présents.
+
+Le flux cible est le suivant~:
+
+\begin{enumerate}
+    \item ingestion d'un document source (PDF, DOCX, TXT, Markdown,
+    HTML, voire CSV ou JSON pour des données structurées~; OCR
+    activé en option pour les documents scannés)~;
+    \item extraction du texte brut~;
+    \item nettoyage (suppression des en-têtes, pieds de page,
+    artefacts de mise en page, lignes vides répétées)~;
+    \item découpage en \textit{chunks} de taille homogène, avec un
+    chevauchement contrôlé pour préserver la continuité sémantique~;
+    \item génération des \textit{embeddings} de chaque chunk via un
+    modèle d'embedding local~;
+    \item indexation des embeddings dans Qdrant, avec les
+    métadonnées associées~;
+    \item lors d'une requête utilisateur, recherche vectorielle par
+    similarité dans Qdrant~;
+    \item filtrage des chunks récupérés par rôle de l'utilisateur
+    (cohérent avec le RBAC applicatif)~;
+    \item construction du prompt enrichi (prompt système, contexte
+    documentaire filtré, question utilisateur)~;
+    \item appel au LLM via l'orchestrateur~;
+    \item audit de la réponse par le \textit{Security-Auditor IA}
+    (détection de fuite, conformité au format attendu)~;
+    \item restitution de la réponse à l'utilisateur, accompagnée le
+    cas échéant des références aux passages mobilisés.
+\end{enumerate}
+
+Chaque chunk indexé doit être accompagné d'un ensemble de
+métadonnées rigoureusement défini~: identifiant du document, nom du
+document, type du document, source, rôle autorisé à le consulter,
+niveau de sensibilité, date d'indexation, ainsi que le score de
+similarité au moment de la récupération. Ces métadonnées sont
+indispensables à la mise en œuvre du filtrage par rôle, à la
+traçabilité des réponses produites et à l'audit ultérieur.
+
+La conception explicite de ce pipeline, même non opéré, permet de
+garantir que la version actuelle ne ferme aucune porte
+architecturale~: les contrats de service, la séparation des couches
+et le RBAC applicatif sont compatibles avec son introduction
+ultérieure.
+
+\subsection{Sécurité de l'IA et du RAG}
+
+L'introduction d'un moteur RAG/LLM expose la plateforme à une
+famille de risques spécifiques, documentés par l'OWASP LLM
+Top~10~\cite{owasp_llm_top10_2025}. Même si ces risques ne se
+matérialisent pleinement qu'au moment de l'activation du moteur, la
+conception actuelle doit anticiper les protections correspondantes.
+
+Les principaux risques identifiés sont les suivants~:
+
+\begin{itemize}
+    \item la \textit{prompt injection}, qui tente de détourner le
+    prompt système via une entrée utilisateur ou un document
+    récupéré contenant des instructions cachées~;
+    \item le \textit{jailbreak}, qui cherche à contourner les
+    garde-fous comportementaux du modèle~;
+    \item la \textit{fuite de données sensibles}, lorsque le modèle
+    restitue dans sa réponse des informations qu'il n'aurait pas dû
+    exposer~;
+    \item l'\textit{hallucination}, c'est-à-dire la production d'un
+    contenu plausible mais factuellement faux~;
+    \item la récupération de \textit{documents non autorisés},
+    lorsque le filtrage par rôle n'a pas été appliqué à la phase de
+    retrieval~;
+    \item un \textit{contexte trop large}, qui dilue la pertinence
+    et augmente la surface d'erreur~;
+    \item l'usage de \textit{documents mal nettoyés}, dont les
+    artefacts de mise en page polluent les chunks indexés~;
+    \item l'injection involontaire de \textit{secrets dans le
+    prompt} (clés, identifiants, jetons capturés à tort)~;
+    \item la \textit{journalisation excessive} des conversations,
+    qui peut elle-même devenir un vecteur de fuite~;
+    \item une mauvaise \textit{séparation entre prompt système,
+    message utilisateur et contexte documentaire}, qui rend la
+    plateforme manipulable~;
+    \item l'usage de \textit{dépendances IA vulnérables} (modules
+    Python, modèles, runtimes)~;
+    \item enfin, le recours à un \textit{modèle non maîtrisé} dont
+    la provenance, l'entraînement et les biais resteraient opaques.
+\end{itemize}
+
+Les protections prévues, dont certaines sont déjà inscrites dans
+l'architecture actuelle et d'autres seront activées avec le moteur
+RAG, sont les suivantes~:
+
+\begin{itemize}
+    \item application du contrôle \textit{RBAC} en amont de la
+    recherche documentaire, et non en aval~;
+    \item filtrage vectoriel par métadonnées au moment du
+    retrieval~;
+    \item limitation explicite du nombre de chunks injectés dans le
+    contexte~;
+    \item nettoyage systématique des documents lors de leur
+    ingestion~;
+    \item validation des entrées utilisateur (longueur, format,
+    motifs suspects)~;
+    \item règles de détection de \textit{prompt injection} sur les
+    entrées et sur les documents récupérés~;
+    \item \textit{scoring de suspicion} des requêtes, susceptible
+    de déclencher un examen renforcé~;
+    \item audit systématique de la réponse par le
+    \textit{Security-Auditor IA} avant restitution~;
+    \item blocage ou marquage des réponses suspectes~;
+    \item journalisation sécurisée des conversations, avec stockage
+    de \textit{hash} des prompts et réponses plutôt que du contenu
+    brut lorsque la conservation détaillée n'est pas nécessaire~;
+    \item séparation stricte des trois canaux (prompt système,
+    contexte documentaire, requête utilisateur)~;
+    \item tests réguliers avec des scénarios d'attaque
+    représentatifs~;
+    \item alignement explicite avec l'OWASP LLM Top~10.
+\end{itemize}
+
+Cette section ne décrit pas un dispositif déjà entièrement opéré~:
+elle formalise les exigences que tout enrichissement futur du moteur
+RAG devra respecter, et qui guident dès aujourd'hui les choix
+d'architecture.
+
+\subsection{Cartographie globale des outils mobilisés}
+
+La figure~\ref{fig:cartographie_outils} synthétise visuellement les
+treize familles d'outils mobilisées par \textit{SecureRAG Hub} et
+montre leur articulation autour du code source, de l'image, du
+digest, du cluster et des preuves.
+
+\begin{figure}[htbp]
+    \centering
+    \scriptsize
+    \begin{tikzpicture}[
+        node distance=0.3cm and 0.4cm,
+        every node/.style={draw, rounded corners, align=center,
+            inner sep=4pt, minimum height=0.9cm},
+        fam/.style={fill=HeaderBlue!15, text=black,
+            minimum width=3.8cm},
+        center/.style={fill=HeaderBlue, text=white,
+            minimum width=3.5cm, minimum height=1.2cm, font=\bfseries}
+    ]
+        % Nœud central
+        \node[center] (hub) at (0,0) {SecureRAG Hub\\
+            (chaîne intégrée)};
+
+        % Ligne supérieure
+        \node[fam] (gov) at (-4.0, 2.0)
+            {Gouvernance \& CI\\\scriptsize Git, GitHub, Jenkins};
+        \node[fam] (sec) at (0, 2.0)
+            {Analyse sécurité\\\scriptsize Semgrep, Gitleaks, Trivy};
+        \node[fam] (build) at (4.0, 2.0)
+            {Build \& Supply chain\\\scriptsize Docker, Harbor,
+            digest};
+
+        % Ligne médiane
+        \node[fam] (sbom) at (-4.0, 0)
+            {SBOM \& signature\\\scriptsize Syft, CycloneDX,
+            Cosign};
+        \node[fam] (k8s) at (4.0, 0)
+            {Déploiement K8s\\\scriptsize Kubernetes, kind,
+            Kustomize};
+        \node[fam] (gitops) at (-6.5, -0.9)
+            {GitOps\\\scriptsize ArgoCD, Image Updater};
+
+        % Ligne inférieure
+        \node[fam] (run) at (-4.0, -2.0)
+            {Runtime \& admission\\\scriptsize Kyverno, Falco,
+            NetPol, RBAC};
+        \node[fam] (data) at (0, -2.0)
+            {Secrets \& données\\\scriptsize Vault, ESO, PostgreSQL,
+            Velero};
+        \node[fam] (obs) at (4.0, -2.0)
+            {Observabilité \& SRE\\\scriptsize Prometheus, Grafana,
+            Loki, OTel, Tempo};
+
+        % Rangée du bas (plus descendue pour aérer)
+        \node[fam] (proofs) at (-4.0, -4.0)
+            {Preuves \& readiness\\\scriptsize Support pack,
+            rapports};
+        \node[fam] (ia) at (0, -4.0)
+            {IA \& RAG (préparé)\\\scriptsize Qdrant, LLM, RAG};
+        \node[fam] (secia) at (4.0, -4.0)
+            {Sécurité IA\\\scriptsize OWASP LLM, audit};
+
+        % Connexions vers le hub
+        \foreach \n in {gov, sec, build, sbom, k8s, gitops, run, data,
+            obs, proofs, ia, secia}
+            \draw[->, thick, gray] (\n) -- (hub);
+    \end{tikzpicture}
+    \caption{Cartographie globale des outils DevSecOps, GitOps,
+    Kubernetes, sécurité, observabilité, preuves et préparation
+    IA/RAG de SecureRAG Hub.}
+    \label{fig:cartographie_outils}
+\end{figure}
+
+Cette cartographie montre que les outils ne sont pas utilisés de
+manière isolée, mais organisés comme une chaîne cohérente reliant le
+code source, l'image conteneurisée, le digest déployé, la
+synchronisation GitOps, l'exécution Kubernetes, la sécurité runtime,
+l'observabilité et les preuves finales. La couche IA/RAG reste
+positionnée explicitement comme préparée, en marge du scénario
+officiel.
+
+\subsection{Synthèse tabulaire des outils mobilisés}
+
+Le tableau~\ref{tab:synthese_outils_globale} récapitule, famille par
+famille, les outils retenus et leur rôle dans le projet.
+
+\small
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|p{3.2cm}|p{4.8cm}|p{6.4cm}|}
+\caption{Synthèse globale des outils et technologies mobilisés dans
+SecureRAG Hub.}
+\label{tab:synthese_outils_globale} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Famille}} &
+\textcolor{white}{\textbf{Outils / technologies}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Famille}} &
+\textcolor{white}{\textbf{Outils / technologies}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+Gouvernance \& CI &
+Git, GitHub, branches, Pull Requests, Jenkins, Quality Gates,
+rapports de tests &
+Versionnement, collaboration, déclenchement et validation des
+pipelines, traçabilité du code. \\
+\hline
+
+Analyse de sécurité &
+Semgrep, Gitleaks, Trivy (filesystem et image), security backlog,
+règles de scan &
+Détection précoce des défauts, secrets et vulnérabilités,
+alimentation des preuves de sécurité. \\
+\hline
+
+Build, registry et supply chain &
+Docker, Dockerfiles, images OCI, Harbor (registre privé), digest
+SHA-256, promotion digest-first, no-rebuild &
+Production d'artefacts immuables et garantie d'identité entre image
+validée et image déployée. \\
+\hline
+
+SBOM et signature &
+Syft, CycloneDX, Cosign, vérification de signature, attestations
+in-toto, provenance SLSA &
+Inventaire logiciel, preuve d'intégrité et d'origine des images,
+renforcement de la provenance des artefacts. \\
+\hline
+
+Déploiement Kubernetes &
+Kubernetes, kind, Kustomize, manifests, namespaces, Deployments,
+Services, ConfigMaps, Secrets, probes &
+Déploiement local production-like, configuration déclarative,
+résilience opérationnelle. \\
+\hline
+
+GitOps et déploiement continu &
+ArgoCD, ApplicationSets, Image Updater, Applications déclarées &
+Synchronisation automatisée entre l'état Git et l'état du cluster,
+promotion continue des images. \\
+\hline
+
+Sécurité runtime \& admission &
+Kyverno, ClusterPolicies, verifyImages, PolicyReports,
+NetworkPolicies, RBAC K8s, ServiceAccounts, SecurityContext,
+ResourceQuota, LimitRange, Falco, Tetragon &
+Durcissement, principe du moindre privilège, contrôle des images
+admises, isolation réseau, détection comportementale confirmée
+active. \\
+\hline
+
+Certificats \& chiffrement en transit &
+cert-manager, cainjector, webhook &
+Émission et renouvellement automatisés des certificats TLS internes
+au cluster. \\
+\hline
+
+Secrets, données et résilience &
+Kubernetes Secrets, SOPS, age, External Secrets Operator,
+HashiCorp Vault, PostgreSQL, pg\_dump, CronJob de sauvegarde,
+SHA256SUMS, test de restauration, Velero &
+Persistance maîtrisée, chiffrement des secrets, contrôle d'intégrité
+des sauvegardes applicatives et de cluster, capacité de restauration
+vérifiée. \\
+\hline
+
+Observabilité \& SRE &
+Prometheus, Grafana, Loki, Alertmanager, OpenTelemetry Collector,
+Tempo, métriques, logs, traces, alertes, SLO, dashboards, chaos
+lite &
+Supervision, suivi des métriques et des traces, détection
+d'anomalies, exercices de résilience (perspective). \\
+\hline
+
+Preuves \& readiness finale &
+Evidence collectors, validation reports, security reports, readiness
+report, support pack, final validation summary, production
+readiness report &
+Production d'un dossier de preuves vérifiable, traçable et
+défendable en soutenance. \\
+\hline
+
+IA \& RAG &
+Qdrant, Ollama, Llama~3, Mistral, embeddings, chunking, retrieval,
+reranking, prompt enrichi, orchestrateur LLM, LangChain, LangGraph,
+LlamaIndex, Sentence Transformers, Security-Auditor IA &
+Préparation architecturale d'une intégration RAG complète avec LLM
+réel et garde-fous. \\
+\hline
+
+Sécurité IA &
+Filtrage RBAC en amont, validation des entrées, séparation des
+canaux de prompt, audit des réponses, alignement OWASP LLM Top~10 &
+Exigences de conception inscrites dans l'architecture~; opération
+complète avec le futur moteur RAG. \\
+\hline
+
+\end{longtable}
+
+\subsection{Synthèse spécifique IA / RAG}
+
+Le tableau~\ref{tab:synthese_ia_rag} détaille les outils et concepts
+de la chaîne IA/RAG, leur fonction et leur utilisation prévue dans
+\textit{SecureRAG Hub}.
+
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+
+\begin{longtable}{|p{3.5cm}|p{4.5cm}|p{8.0cm}|}
+\caption{Synthèse des outils et concepts de la chaîne IA/RAG.}
+\label{tab:synthese_ia_rag} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil / concept}} &
+\textcolor{white}{\textbf{Fonction}} &
+\textcolor{white}{\textbf{Utilisation dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil / concept}} &
+\textcolor{white}{\textbf{Fonction}} &
+\textcolor{white}{\textbf{Utilisation dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+LLM &
+Modèle de langage qui produit du texte à partir d'un prompt. &
+Brique cible du futur moteur conversationnel ; non opéré dans le scénario officiel. \\
+\hline
+
+Ollama &
+Runtime local pour exécuter un LLM open source. &
+Hébergement local pressenti d'un modèle de type Llama~3 ou Mistral. \\
+\hline
+
+Llama~3 / Mistral &
+Familles de LLM open source candidats. &
+Modèles candidats pour l'évolution conversationnelle. \\
+\hline
+
+Qdrant &
+Base vectorielle de recherche par similarité. &
+Manifeste posé, base prête à indexer les embeddings documentaires. \\
+\hline
+
+Embeddings &
+Représentations vectorielles denses du texte. &
+Briques nécessaires à la recherche sémantique dans Qdrant. \\
+\hline
+
+Chunking &
+Découpage homogène des documents en passages. &
+Étape d'ingestion documentaire du pipeline cible. \\
+\hline
+
+Retrieval &
+Recherche par similarité dans la base vectorielle. &
+Phase de récupération du moteur RAG. \\
+\hline
+
+Reranking &
+Réordonnancement des passages récupérés selon la pertinence. &
+Amélioration de la qualité du contexte injecté. \\
+\hline
+
+Prompt enrichi &
+Assemblage du prompt système, du contexte documentaire et de la question. &
+Construit par l'orchestrateur avant l'appel au LLM. \\
+\hline
+
+Orchestrateur LLM &
+Service qui pilote l'assemblage du prompt et l'appel au modèle. &
+Préparé au niveau des contrats de service ; non opéré. \\
+\hline
+
+LangChain / LangGraph &
+Bibliothèques d'orchestration LLM, RAG et agentique. &
+Candidates pour l'implémentation du moteur RAG. \\
+\hline
+
+LlamaIndex &
+Bibliothèque d'indexation documentaire orientée LLM. &
+Candidate pour l'ingestion et l'indexation des documents. \\
+\hline
+
+Security-Auditor IA &
+Service d'inspection de la réponse du LLM. &
+Préparé dans les contrats ; opéré avec l'activation du RAG. \\
+\hline
+
+\end{longtable}
+
+\subsection{Risques IA et protections associées}
+
+Le tableau~\ref{tab:risques_ia} récapitule les principaux risques
+identifiés et les protections prévues. Cette synthèse n'est pas
+exhaustive~; elle constitue le socle minimal exigé pour toute
+activation future du moteur RAG/LLM.
+
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|p{3.0cm}|p{5.0cm}|p{6.5cm}|}
+\caption{Risques IA et protections prévues dans SecureRAG Hub.}
+\label{tab:risques_ia} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Risque IA}} &
+\textcolor{white}{\textbf{Description}} &
+\textcolor{white}{\textbf{Protection prévue dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Risque IA}} &
+\textcolor{white}{\textbf{Description}} &
+\textcolor{white}{\textbf{Protection prévue dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+Prompt injection &
+Instructions cachées dans une entrée utilisateur ou un document
+récupéré, visant à détourner le prompt système. &
+Règles de détection sur entrées et documents~; séparation stricte
+prompt système / contexte / requête~; scoring de suspicion~; audit
+de la réponse. \\
+\hline
+
+Fuite de données &
+Restitution par le modèle d'informations confidentielles non
+autorisées pour l'utilisateur. &
+Filtrage RBAC en amont du retrieval~; filtrage vectoriel par
+métadonnées~; audit des réponses par le Security-Auditor IA~;
+journalisation sécurisée. \\
+\hline
+
+Hallucination &
+Production d'un contenu plausible mais factuellement faux. &
+Ancrage des réponses sur les passages récupérés~; limitation du
+nombre de chunks injectés~; affichage des références sources. \\
+\hline
+
+Accès non autorisé aux documents &
+Récupération de passages auxquels l'utilisateur n'a pas droit. &
+Application du RBAC au moment du retrieval (et non en aval)~;
+métadonnée \textit{rôle autorisé} stockée par chunk. \\
+\hline
+
+Contexte documentaire non filtré &
+Injection de passages non pertinents qui diluent la qualité de la
+réponse. &
+Filtrage par métadonnées, limitation explicite du nombre de chunks,
+reranking lorsque disponible. \\
+\hline
+
+Secrets dans les prompts &
+Capture involontaire de clés ou jetons dans le prompt soumis au
+modèle. &
+Nettoyage des documents ingérés, validation des entrées utilisateur,
+détection de motifs de secrets côté plateforme. \\
+\hline
+
+Journalisation excessive &
+Conservation détaillée des conversations qui devient elle-même un
+vecteur de fuite. &
+Stockage de hash des prompts et réponses lorsque le contenu brut
+n'est pas requis~; politique de rétention contrôlée. \\
+\hline
+
+Dépendance à des modèles externes &
+Recours à un modèle hébergé tiers, dont la provenance et le
+traitement des données échappent au projet. &
+Préférence pour un modèle open source local (Ollama, Llama~3,
+Mistral)~; documentation de la provenance et de la version. \\
+\hline
+
+Réponse non conforme &
+Réponse violant les règles de format, de confidentialité ou de
+conformité attendues. &
+Audit systématique par le Security-Auditor IA~; blocage ou marquage
+des réponses suspectes~; tests réguliers avec scénarios d'attaque
+représentatifs alignés sur l'OWASP LLM Top~10. \\
+\hline
+
+\end{longtable}
+
+\subsection{Outils et composants complémentaires issus du cahier
+des charges}
+\label{subsec:composants_cdc}
+
+Le cahier des charges initial du projet identifie plusieurs
+composants architecturaux structurants, dont certains méritent une
+clarification au-delà des outils déjà présentés dans les
+sous-sections précédentes. Ces composants ne désignent pas
+nécessairement un produit unique, mais des rôles architecturaux à
+remplir par des services dédiés.
+
+\paragraph{API Gateway.} L'API Gateway constitue le point d'entrée
+unique de la plateforme. Elle reçoit les requêtes émises depuis le
+portail ou depuis des clients externes, applique des contrôles
+initiaux (authentification, validation structurelle des requêtes,
+rate limiting) et route les appels vers les microservices
+appropriés. Son rôle est à la fois fonctionnel (orchestration des
+flux entrants) et sécuritaire (premier filtre face aux requêtes
+malformées ou abusives).
+
+\paragraph{Auth-Users.} Le service \textit{Auth-Users} porte la
+logique d'authentification, la gestion des utilisateurs, des rôles
+et des permissions. Il garantit qu'un utilisateur dispose des
+droits nécessaires avant qu'il ne puisse accéder à un chatbot ou
+solliciter un document. Il constitue le socle du RBAC applicatif
+et alimente les décisions d'autorisation prises par l'API Gateway
+et par les services métiers en aval.
+
+\paragraph{VectorStore.} Le \textit{VectorStore} est le composant
+chargé du stockage et de la recherche des embeddings documentaires.
+Dans \textit{SecureRAG Hub}, Qdrant joue ce rôle au niveau de
+l'architecture préparée~: les manifests sont posés et la base est
+prête à indexer des documents, sans toutefois être sollicitée par
+le scénario officiel de la version actuelle.
+
+\paragraph{LLM-Orchestrator.} Le \textit{LLM-Orchestrator} est le
+service cible chargé d'orchestrer le flux RAG complet~: récupération
+du contexte pertinent dans le VectorStore, construction du prompt
+enrichi, appel au LLM et préparation de la réponse retournée à
+l'utilisateur. Ce composant est prévu au niveau des contrats de
+service et de la séparation des couches, mais son activation
+opérationnelle relève d'une évolution future du projet.
+
+\paragraph{Security-Auditor.} Le \textit{Security-Auditor} est le
+service chargé d'auditer les prompts soumis et les réponses
+produites, ainsi que les événements jugés sensibles. Sa vocation
+est de détecter les tentatives de prompt injection, les fuites de
+données, les réponses non conformes et plus généralement les
+comportements suspects. Dans la version actuelle, certaines de ses
+fonctions sont partiellement couvertes par l'audit applicatif et
+les journaux de sécurité~; sa version complète, intégrée à la
+chaîne RAG, fait partie des évolutions identifiées.
+
+\subsection{Choix technologiques retenus et alternatives étudiées}
+\label{subsec:choix_alternatives}
+
+Plusieurs outils mentionnés dans le cahier des charges ont été
+conservés tels quels, tandis que d'autres ont été remplacés par
+des solutions jugées plus adaptées au contexte du projet, ou
+identifiés comme alternatives possibles. Cette section explicite
+ces décisions afin de montrer qu'elles résultent d'une comparaison
+argumentée et non d'un choix par défaut.
+
+Sur le plan de l'intégration continue, le cahier des charges
+prévoyait \textit{GitHub Actions}. Jenkins a finalement été retenu
+comme autorité officielle de CI/CD pour bénéficier d'un contrôle
+local complet sur les pipelines et d'une orchestration cohérente
+avec le déploiement Kubernetes interne. \textit{GitLab CI/CD}
+constitue, par ailleurs, une alternative également étudiée.
+
+Pour le cluster Kubernetes local, \textit{kind} a été préféré pour
+sa rapidité de démarrage et son intégration aisée avec Docker.
+\textit{Minikube} reste une alternative valable, utilisée dans des
+contextes similaires.
+
+Concernant l'analyse statique, Semgrep a été retenu pour son
+écosystème de règles et sa souplesse. \textit{SonarQube Community}
+peut compléter cette analyse sur les dimensions de qualité de code,
+sans pour autant remplacer Semgrep sur la couverture sécurité
+spécifique.
+
+Pour la détection de secrets, Gitleaks a été retenu~;
+\textit{TruffleHog} constitue une alternative documentée. Pour le
+scan de vulnérabilités, Trivy couvre les besoins du projet~;
+\textit{Grype} peut être utilisé comme alternative ou en
+complément.
+
+Sur la signature d'images, Cosign a été retenu en raison de son
+intégration directe avec Kyverno via la règle \texttt{verifyImages}.
+\textit{Notation} (projet CNCF) représente une alternative qu'il
+serait possible d'évaluer dans une version future de la chaîne.
+
+Pour la gestion des manifests Kubernetes, Kustomize a été préféré
+pour sa logique de surcharge sans templating. \textit{Helm} reste
+une alternative classique, particulièrement adaptée aux scénarios
+de packaging et de distribution.
+
+Du côté du contrôle d'admission, Kyverno a été retenu pour la
+lisibilité de ses politiques en YAML. \textit{OPA/Gatekeeper},
+fondé sur le langage Rego, constitue une alternative plus expressive
+mais d'un apprentissage plus exigeant~; il n'a par ailleurs pas été
+retrouvé actif sur le cluster, contrairement à Kyverno.
+
+Concernant la synchronisation GitOps, \textit{FluxCD} constitue
+l'alternative la plus directement comparable à ArgoCD, retenu ici
+pour son intégration native à l'\textit{Image Updater} et son
+tableau de bord web.
+
+Concernant la base vectorielle, Qdrant a été retenu comme
+\textit{VectorStore} préparé. \textit{Chroma} peut être envisagé
+comme alternative pour des cas d'usage plus simples ou des
+déploiements de prototypage.
+
+Enfin, sur l'exécution du LLM, Ollama est envisagé pour
+l'hébergement local d'un modèle open source. Dans le cas où les
+ressources matérielles ou la qualité conversationnelle attendue
+imposeraient un modèle plus large, l'appel à une \textit{API LLM
+sécurisée externe} resterait une alternative envisageable, sous
+réserve d'une analyse de souveraineté.
+
+Le tableau~\ref{tab:choix_alternatives} récapitule ces choix.
+
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\small
+\begin{longtable}{|p{3.2cm}|p{5.0cm}|p{6.0cm}|}
+\caption{Composants du cahier des charges et alternatives étudiées
+pour SecureRAG Hub.}
+\label{tab:choix_alternatives} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Élément / outil}} &
+\textcolor{white}{\textbf{Rôle dans le cahier des charges}} &
+\textcolor{white}{\textbf{Choix dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Élément / outil}} &
+\textcolor{white}{\textbf{Rôle dans le cahier des charges}} &
+\textcolor{white}{\textbf{Choix dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+API Gateway &
+Point d'entrée sécurisé, routage, validation des requêtes, rate
+limiting. &
+Composant architectural prévu, à détailler dans la conception. \\
+\hline
+
+Auth-Users &
+Authentification, gestion des utilisateurs, rôles et permissions. &
+Couvert par la couche applicative et le RBAC. \\
+\hline
+
+VectorStore &
+Stockage et recherche des embeddings documentaires. &
+Qdrant préparé au niveau des manifests. \\
+\hline
+
+LLM-Orchestrator &
+Orchestration RAG, construction du prompt enrichi, appel au LLM. &
+Préparé au niveau architectural~; non opéré dans le scénario
+officiel. \\
+\hline
+
+Security-Auditor &
+Audit des prompts et réponses, détection d'attaques. &
+Préparé~; fonctions partiellement couvertes par l'audit applicatif
+actuel. \\
+\hline
+
+GitHub Actions &
+CI/CD prévu dans le cahier des charges. &
+Remplacé par Jenkins comme autorité CI/CD du projet. \\
+\hline
+
+GitLab CI/CD &
+Alternative CI/CD. &
+Alternative étudiée. \\
+\hline
+
+Minikube &
+Cluster Kubernetes local. &
+Alternative à kind. \\
+\hline
+
+SonarQube Community &
+Analyse qualité et sécurité du code. &
+Alternative ou complément à Semgrep. \\
+\hline
+
+TruffleHog &
+Détection de secrets. &
+Alternative à Gitleaks. \\
+\hline
+
+Grype &
+Scan de vulnérabilités. &
+Alternative ou complément à Trivy. \\
+\hline
+
+Notation &
+Signature d'images conteneurisées. &
+Alternative à Cosign. \\
+\hline
+
+Helm &
+Packaging et déploiement Kubernetes. &
+Alternative à Kustomize. \\
+\hline
+
+OPA / Gatekeeper &
+Politiques d'admission Kubernetes. &
+Alternative à Kyverno~; non retrouvé actif sur le cluster. \\
+\hline
+
+FluxCD &
+Synchronisation GitOps. &
+Alternative à ArgoCD, retenu et confirmé actif. \\
+\hline
+
+Chroma &
+Base vectorielle. &
+Alternative à Qdrant. \\
+\hline
+
+API LLM sécurisée externe &
+Appel à un modèle hébergé sécurisé. &
+Alternative à Ollama local en cas de contraintes matérielles. \\
+\hline
+
+\end{longtable}
+
+Cette clarification permet d'aligner le chapitre~1 avec le cahier
+des charges. Elle montre que \textit{SecureRAG Hub} respecte la
+logique initiale du projet tout en assumant certains choix
+d'implémentation. Jenkins remplace GitHub Actions comme autorité
+CI/CD, kind est retenu pour le cluster local, ArgoCD assure la
+synchronisation GitOps, Qdrant est préparé comme VectorStore, et
+l'orchestration RAG/LLM reste une évolution architecturale
+maîtrisée. Les alternatives étudiées montrent que les choix
+réalisés ne sont pas arbitraires, mais résultent d'une comparaison
+entre plusieurs outils possibles.
+
+%====================================================
+\section{Synthèse détaillée des outils DevSecOps mobilisés}
+\label{sec:synthese_devsecops}
+
+\subsection{Une chaîne cohérente, du code source aux preuves
+finales}
+
+La section précédente a présenté les outils par familles, avec leur
+statut et leurs points de vigilance. Cette section les reprend un
+par un sous forme de glossaire technique concis, pour un usage de
+référence rapide~; elle ne réitère pas les statuts et nuances déjà
+établis ci-dessus, qui restent la source faisant foi en cas d'écart
+de formulation. Les deux tableaux de synthèse qui suivent
+consolident ce glossaire.
+
+Les outils DevSecOps de \textit{SecureRAG Hub} ne sont pas employés
+de manière indépendante. Ils s'inscrivent dans une chaîne cohérente
+qui relie le code source à la preuve d'exécution~:
+
+\begin{center}
+\small
+code source $\rightarrow$ tests $\rightarrow$ scans $\rightarrow$
+image Docker $\rightarrow$ SBOM $\rightarrow$ signature
+$\rightarrow$ digest $\rightarrow$ registre (Harbor) $\rightarrow$
+synchronisation GitOps (ArgoCD) $\rightarrow$ déploiement Kubernetes
+$\rightarrow$ admission control $\rightarrow$ preuves finales.
+\end{center}
+
+Cette continuité est ce qui distingue une plateforme industrialisée
+d'un assemblage d'outils. Chaque maillon transmet un artefact vérifié
+au suivant~; toute rupture de chaîne est tracée et documentée.
+
+\subsection{Gouvernance du code et intégration continue}
+
+\paragraph{Git, GitHub, branches, Pull Requests.} Versionnement local
+(Git), hébergement distant et déclenchement des pipelines par
+webhooks (GitHub), isolation des travaux en cours par branche, et
+revue systématique des contributions avant fusion (Pull Requests) —
+rôles détaillés dans le tableau~\ref{tab:devsecops_A}.
+
+\paragraph{Jenkins.} Serveur d'automatisation utilisé comme autorité
+officielle de CI/CD. Il orchestre les étapes de test, d'analyse de
+sécurité, de construction d'image, de signature et de promotion.
+
+\paragraph{Quality Gates.} Seuils mesurables intégrés aux pipelines
+Jenkins (couverture de tests, absence de secrets, sévérité maximale
+des vulnérabilités) qui bloquent la progression en cas de
+non-conformité.
+
+\subsection{Analyse de sécurité}
+
+\paragraph{Semgrep.} Outil d'analyse statique du code applicatif.
+Il recherche des motifs problématiques à partir d'un jeu de règles,
+extensible avec des règles propres au projet.
+
+\paragraph{Gitleaks.} Détecteur de secrets versionnés
+accidentellement (clés API, jetons, mots de passe), tant dans
+l'historique que dans les fichiers courants.
+
+\paragraph{Trivy.} Scanner de vulnérabilités utilisé en mode
+\textit{filesystem} sur les dépendances avant la construction, et en
+mode \textit{image} sur l'artefact produit.
+
+\subsection{Build, registry et chaîne d'approvisionnement}
+
+\paragraph{Docker.} Outil de conteneurisation qui produit les images
+des microservices à partir de fichiers de description.
+
+\paragraph{Dockerfiles.} Fichiers de description multi-étapes
+(\textit{multi-stage}) qui isolent la compilation de l'image finale,
+réduisant la surface d'attaque et la taille des artefacts.
+
+\paragraph{Images OCI.} Format standard d'image de conteneur,
+interopérable entre Docker et Kubernetes.
+
+\paragraph{Harbor.} Registre privé confirmé actif dans le cluster du
+projet, hébergeant les images et intégrant un scanner Trivy propre.
+
+\paragraph{Digest SHA-256.} Empreinte cryptographique d'une image
+OCI, utilisée comme identifiant immuable. C'est cette empreinte qui
+circule dans la chaîne, et non un tag mutable.
+
+\paragraph{Promotion digest-first.} Discipline selon laquelle seul
+un digest déjà vérifié (scanné, signé) peut être promu à l'étape
+suivante de la chaîne.
+
+\paragraph{Déploiement no-rebuild.} Règle interdisant toute
+reconstruction d'image entre la signature et l'exécution~: l'image
+déployée est exactement l'image validée.
+
+\subsection{SBOM et signature}
+
+\paragraph{Syft.} Outil qui inventorie les composants embarqués
+dans une image conteneurisée et produit un SBOM.
+
+\paragraph{CycloneDX.} Format standard de SBOM (JSON ou XML),
+lisible par les outils de gouvernance et de veille de
+vulnérabilités.
+
+\paragraph{SBOM.} Inventaire exhaustif des composants logiciels
+d'une image~: paquets, versions, licences. Sert aux audits, à la
+veille CVE et à l'inventaire des licences.
+
+\paragraph{Cosign.} Outil de signature d'images OCI qui produit une
+signature détachée vérifiable avec une clé publique. La vérification
+est exigée par les politiques Kyverno avant admission.
+
+\subsection{Orchestration Kubernetes}
+
+\paragraph{Kubernetes \texttt{kind}, Kustomize, manifests.}
+Distribution Kubernetes exécutée dans des conteneurs Docker
+(\texttt{kind}), configuration composée par \textit{overlays}
+(Kustomize) à partir de fichiers déclaratifs YAML — rôles détaillés
+dans le tableau~\ref{tab:devsecops_B}.
+
+\paragraph{Namespaces, Deployments, Services, ConfigMaps, Secrets.}
+Ressources Kubernetes standard structurant respectivement le
+cloisonnement logique, l'état souhaité des services, les adresses
+internes stables, la configuration non sensible et les valeurs
+sensibles consommées par la plateforme.
+
+\paragraph{Sondes \texttt{startupProbe}, \texttt{readinessProbe} et
+\texttt{livenessProbe}.} Trois sondes complémentaires qui tolèrent
+un démarrage lent, retirent un Pod du trafic tant qu'il n'est pas
+prêt, et redémarrent un Pod considéré comme bloqué.
+
+\subsection{GitOps et déploiement continu}
+
+\paragraph{ArgoCD.} Contrôleur de synchronisation GitOps confirmé
+actif~: sept composants en fonctionnement, vingt-trois
+\textit{Applications} déclarées, dont plusieurs présentent des
+écarts de synchronisation documentés dans le chapitre d'évaluation
+DevSecOps.
+
+\paragraph{Image Updater.} Composant ArgoCD qui détecte les
+nouvelles versions d'images promues par digest et propose leur
+promotion automatisée.
+
+\paragraph{Applications ArgoCD.} Ressources déclaratives associant
+un chemin Git à un état cible de cluster, dont le statut de
+synchronisation (\texttt{Synced}, \texttt{OutOfSync},
+\texttt{Unknown}) constitue une preuve directement vérifiable.
+
+\subsection{Sécurité runtime et contrôle d'admission}
+
+\paragraph{Kyverno.} Moteur d'admission control écrit en YAML. Ses
+politiques sont activées en mode \textit{Audit} dans la version
+actuelle~; l'activation continue du mode \textit{Enforce} sur
+l'ensemble du cluster constitue une évolution.
+
+\paragraph{ClusterPolicies.} Politiques Kyverno applicables à
+l'ensemble du cluster, exprimant les règles de conformité que
+toute ressource doit respecter.
+
+\paragraph{PolicyReports.} Ressources produites par Kyverno qui
+listent les violations détectées en mode Audit. Elles alimentent les
+rapports de sécurité et le support pack.
+
+\paragraph{\texttt{verifyImages}.} Règle Kyverno exigeant une
+signature Cosign valide sur chaque image admise dans le cluster.
+Elle ferme la boucle entre la signature produite à la construction
+et l'exécution.
+
+\paragraph{Falco.} Moteur de détection comportementale par sonde
+eBPF, confirmé actif après résolution d'une chaîne de trois
+obstacles techniques (\textit{scheduling}, compatibilité du driver,
+vérification du programme eBPF), documentée dans le chapitre
+d'évaluation DevSecOps.
+
+\paragraph{NetworkPolicies.} Règles de pare-feu interne au cluster.
+La stratégie retenue est \textit{deny-all} par défaut, complétée par
+les ouvertures strictement nécessaires aux services.
+
+\paragraph{RBAC Kubernetes.} Modèle de contrôle d'accès appliqué aux
+ServiceAccounts utilisés par les Pods. Il restreint les droits au
+strict nécessaire selon le principe du moindre privilège.
+
+\paragraph{ServiceAccounts.} Identités utilisées par les Pods pour
+appeler l'API Kubernetes. Chaque domaine fonctionnel dispose d'un
+ServiceAccount distinct.
+
+\paragraph{SecurityContext.} Bloc de manifest qui durcit chaque Pod~:
+\texttt{runAsNonRoot}, \texttt{readOnlyRootFilesystem},
+\texttt{allowPrivilegeEscalation: false},
+\texttt{capabilities.drop: ["ALL"]}, profil seccomp
+\texttt{RuntimeDefault}.
+
+\paragraph{ResourceQuota.} Plafond global de ressources (CPU,
+mémoire, nombre d'objets) appliqué à un namespace.
+
+\paragraph{LimitRange.} Limites par Pod ou conteneur dans un
+namespace, empêchant un composant non plafonné d'absorber les
+ressources.
+
+\subsection{Certificats et chiffrement en transit}
+
+\paragraph{cert-manager.} Contrôleur confirmé actif qui automatise
+l'émission et le renouvellement des certificats TLS internes au
+cluster, complété par un \textit{cainjector} et un \textit{webhook}
+de validation.
+
+\subsection{Données, sauvegardes et résilience}
+
+\paragraph{PostgreSQL.} SGBD relationnel utilisé en mode
+production-like, hébergeant les données métiers de la plateforme.
+
+\paragraph{\texttt{pg\_dump}.} Outil natif de PostgreSQL qui exporte
+une base sous forme de fichier restaurable.
+
+\paragraph{CronJob de sauvegarde.} Ressource Kubernetes qui
+déclenche périodiquement l'export des bases du projet et le calcul
+des empreintes correspondantes.
+
+\paragraph{\texttt{SHA256SUMS}.} Fichier d'empreintes
+cryptographiques qui accompagne chaque sauvegarde et permet le
+contrôle d'intégrité au moment de la restauration.
+
+\paragraph{Test de restauration.} Script qui restaure les
+sauvegardes dans un namespace éphémère et compte les lignes
+attendues. Une sauvegarde n'est utile que si elle est
+effectivement restaurable.
+
+\paragraph{Velero.} Outil de sauvegarde au niveau du cluster,
+confirmé actif (agent de nœud et composant principal), complémentaire
+à \texttt{pg\_dump} pour la reconstruction des ressources Kubernetes
+et des volumes persistants.
+
+\subsection{Gestion avancée des secrets~: état confirmé et
+perspectives}
+
+\paragraph{SOPS.} Outil de chiffrement de fichiers de secrets (YAML,
+JSON), permettant de versionner des secrets sans les exposer en
+clair. Reste au statut préparé.
+
+\paragraph{\texttt{age}.} Algorithme de chiffrement à clé publique
+utilisé par SOPS dans le projet. Format de clé court, sans
+configuration GPG.
+
+\paragraph{External Secrets Operator.} Composant confirmé actif,
+assurant la synchronisation de secrets depuis Vault vers les
+ressources Kubernetes natives.
+
+\paragraph{HashiCorp Vault.} Gestionnaire centralisé de secrets,
+confirmé actif sur le cluster (pod \texttt{securerag-vault-0} et
+injecteur d'agent), corrigeant son classement antérieur en
+perspective.
+
+\subsection{Observabilité et SRE}
+
+\paragraph{Prometheus.} Système de collecte et de stockage de
+métriques, qui interroge périodiquement les points
+\texttt{/metrics} exposés par les services.
+
+\paragraph{Grafana.} Outil de visualisation qui affiche les
+métriques de Prometheus et les logs de Loki dans des tableaux de
+bord.
+
+\paragraph{Loki.} Stockage centralisé de logs, avec rétention
+configurée.
+
+\paragraph{Alertmanager.} Composant qui reçoit, déduplique et route
+les alertes émises par Prometheus.
+
+\paragraph{OpenTelemetry Collector.} Composant confirmé actif de
+collecte de traces distribuées, absent des versions antérieures de
+ce chapitre.
+
+\paragraph{Tempo.} Système confirmé actif de stockage et de
+consultation des traces collectées par OpenTelemetry.
+
+\subsection{Production des preuves techniques}
+
+\paragraph{Evidence collectors.} Scripts qui agrègent
+automatiquement les artefacts produits aux différentes étapes du
+pipeline (tests, scans, SBOM, signatures, manifests appliqués).
+
+\paragraph{Validation reports.} Rapports attestant que le scénario
+fonctionnel a été exécuté avec les résultats attendus.
+
+\paragraph{Security reports.} Synthèses des résultats de Semgrep,
+Gitleaks, Trivy et des contrôles Kyverno.
+
+\paragraph{Readiness report.} Évaluation de la maturité de la
+plateforme sur plusieurs axes (sécurité, résilience, observabilité,
+gouvernance).
+
+\paragraph{Final validation summary.} Synthèse de l'état global de
+la plateforme à un instant donné, agrégeant les indicateurs des
+autres rapports.
+
+\paragraph{Production readiness report.} Évaluation spécifique de la
+préparation à un usage proche d'une production réelle.
+
+\paragraph{Support pack.} Archive autoporteuse qui rassemble toutes
+les preuves nécessaires à l'évaluation du projet en soutenance.
+
+\subsection{Tableau A — CI/CD, sécurité, build, SBOM et signature}
+
+Les tableaux~\ref{tab:devsecops_A} et~\ref{tab:devsecops_B}
+présentent les principaux outils mobilisés dans la chaîne DevSecOps
+de \textit{SecureRAG Hub} ainsi que leur rôle dans le projet. Le
+premier couvre la gouvernance du code, l'analyse de sécurité, la
+construction des images et les garanties d'intégrité.
+
+\small
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|p{4cm}|p{11cm}|}
+\caption{Outils CI/CD, sécurité, build, SBOM et signature mobilisés
+dans SecureRAG Hub.}
+\label{tab:devsecops_A} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+Git & Versionnement local du code source de la plateforme. \\
+\hline
+
+GitHub & Hébergement distant des dépôts et déclencheur des
+pipelines via webhooks. \\
+\hline
+
+Branches Git & Isolation des travaux en cours et traçabilité des
+contributions par branche. \\
+\hline
+
+Pull Requests & Soumission des contributions à revue et à un
+ensemble de vérifications automatisées avant intégration. \\
+\hline
+
+Jenkins & Orchestration officielle CI/CD~: tests, analyses de
+sécurité, construction d'images, signature et promotion. \\
+\hline
+
+Quality Gates & Seuils mesurables placés dans les pipelines qui
+bloquent la progression en cas de non-conformité. \\
+\hline
+
+Semgrep & Analyse statique du code applicatif à partir d'un jeu de
+règles, extensible avec des règles propres au projet. \\
+\hline
+
+Gitleaks & Détection de secrets versionnés accidentellement dans
+l'historique ou les fichiers courants. \\
+\hline
+
+Trivy & Scan de vulnérabilités en mode filesystem (dépendances
+avant build) et en mode image (artefact produit). \\
+\hline
+
+Docker & Conteneurisation des microservices à partir des
+Dockerfiles. \\
+\hline
+
+Dockerfiles & Description multi-stage des images, isolant la
+compilation de l'image finale pour réduire la surface d'attaque. \\
+\hline
+
+Images OCI & Format standard d'image de conteneur, interopérable
+entre Docker et Kubernetes. \\
+\hline
+
+Harbor & Registre privé confirmé actif, hébergeant les images et
+intégrant un scanner Trivy propre. \\
+\hline
+
+Digest SHA-256 & Identifiant cryptographique immuable d'une image~;
+référence systématique utilisée dans la chaîne. \\
+\hline
+
+Promotion digest-first & Discipline selon laquelle seul un digest
+déjà vérifié peut être promu à l'étape suivante. \\
+\hline
+
+No-rebuild deployment & Règle interdisant toute reconstruction
+d'image entre la signature et l'exécution. \\
+\hline
+
+Syft & Inventaire des composants embarqués dans une image et
+génération du SBOM associé. \\
+\hline
+
+CycloneDX & Format standard de SBOM, lisible par les outils de
+gouvernance et de veille de vulnérabilités. \\
+\hline
+
+SBOM & Inventaire exhaustif des composants logiciels d'une image~:
+paquets, versions, licences. \\
+\hline
+
+Cosign & Signature des images OCI~; la vérification est exigée par
+les politiques d'admission avant exécution. \\
+\hline
+
+\end{longtable}
+
+\subsection{Tableau B — Kubernetes, GitOps, secrets, observabilité
+et preuves}
+
+Le tableau~\ref{tab:devsecops_B} présente les outils mobilisés pour
+l'exécution, la synchronisation GitOps, le durcissement, la
+supervision et la production des preuves.
+
+\small
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|p{4cm}|p{11cm}|}
+\caption{Outils Kubernetes, GitOps, secrets, observabilité et
+preuves mobilisés dans SecureRAG Hub.}
+\label{tab:devsecops_B} \\
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Outil}} &
+\textcolor{white}{\textbf{Rôle dans SecureRAG Hub}} \\
+\hline
+\endhead
+
+Kubernetes \texttt{kind} & Distribution Kubernetes exécutant le
+cluster dans des conteneurs Docker, sans dépendance cloud externe. \\
+\hline
+
+Kustomize & Composition des manifests à partir d'une base commune
+et d'overlays adaptés aux environnements. \\
+\hline
+
+Manifests Kubernetes & Fichiers YAML déclaratifs décrivant l'état
+souhaité des ressources du cluster. \\
+\hline
+
+Namespaces & Cloisonnement logique des ressources, utilisé pour
+séparer la plateforme, l'observabilité et les composants annexes. \\
+\hline
+
+Deployments & Ressources qui décrivent l'état souhaité des services
+et le maintiennent dans le temps. \\
+\hline
+
+Services & Adresses stables internes au cluster qui routent le
+trafic vers les Pods d'un Deployment. \\
+\hline
+
+ConfigMaps & Ressources portant la configuration non sensible des
+services. \\
+\hline
+
+Secrets Kubernetes & Ressources portant les valeurs sensibles
+consommées par les services applicatifs. \\
+\hline
+
+\texttt{startupProbe} & Sonde qui tolère un démarrage lent en
+suspendant les autres sondes tant qu'elle n'a pas réussi. \\
+\hline
+
+\texttt{readinessProbe} & Sonde qui retire un Pod du trafic tant
+qu'il n'est pas prêt à servir. \\
+\hline
+
+\texttt{livenessProbe} & Sonde qui redémarre un Pod considéré
+comme bloqué. \\
+\hline
+
+ArgoCD & Contrôleur GitOps confirmé actif, synchronisant vingt-trois
+Applications déclarées entre Git et le cluster. \\
+\hline
+
+Image Updater & Composant ArgoCD détectant automatiquement les
+nouvelles versions d'images promues par digest. \\
+\hline
+
+Kyverno & Moteur d'admission control dont les politiques YAML
+contrôlent les ressources créées dans le cluster. \\
+\hline
+
+ClusterPolicies & Politiques Kyverno applicables à l'ensemble du
+cluster, exprimant les règles de conformité attendues. \\
+\hline
+
+PolicyReports & Ressources produites par Kyverno qui listent les
+violations détectées~; extrait réel confirmant 54/54 contrôles
+réussis. \\
+\hline
+
+\texttt{verifyImages} & Règle Kyverno exigeant une signature Cosign
+valide sur chaque image admise. \\
+\hline
+
+Falco & Moteur de détection comportementale eBPF, confirmé actif
+après résolution de trois obstacles techniques diagnostiqués. \\
+\hline
+
+NetworkPolicies & Règles de pare-feu interne au cluster appliquant
+une stratégie \textit{deny-all} par défaut. \\
+\hline
+
+RBAC Kubernetes & Modèle de contrôle d'accès appliqué aux
+ServiceAccounts selon le principe du moindre privilège. \\
+\hline
+
+ServiceAccounts & Identités utilisées par les Pods pour appeler
+l'API Kubernetes. \\
+\hline
+
+SecurityContext & Bloc de manifest durcissant chaque Pod
+(\texttt{runAsNonRoot}, \texttt{readOnlyRootFilesystem},
+capabilities supprimées, seccomp \texttt{RuntimeDefault}). \\
+\hline
+
+ResourceQuota & Plafond global de ressources appliqué à un
+namespace. \\
+\hline
+
+LimitRange & Limites par Pod ou conteneur dans un namespace. \\
+\hline
+
+cert-manager & Émission et renouvellement automatisés des
+certificats TLS internes au cluster, confirmé actif. \\
+\hline
+
+PostgreSQL & SGBD relationnel hébergeant les données métiers de la
+plateforme. \\
+\hline
+
+\texttt{pg\_dump} & Outil natif de PostgreSQL qui exporte une base
+sous forme de fichier restaurable. \\
+\hline
+
+CronJob de sauvegarde & Ressource Kubernetes déclenchant
+périodiquement l'export des bases du projet. \\
+\hline
+
+\texttt{SHA256SUMS} & Fichier d'empreintes cryptographiques
+accompagnant chaque sauvegarde pour le contrôle d'intégrité. \\
+\hline
+
+Test de restauration & Script qui restaure les sauvegardes dans
+un namespace éphémère et vérifie les données restituées. \\
+\hline
+
+Velero & Sauvegarde de cluster confirmée active, complémentaire à
+\texttt{pg\_dump} pour les ressources Kubernetes et les volumes. \\
+\hline
+
+SOPS & Outil de chiffrement des fichiers de secrets permettant de
+versionner les secrets sans les exposer en clair. \\
+\hline
+
+\texttt{age} & Algorithme de chiffrement à clé publique utilisé
+par SOPS. \\
+\hline
+
+External Secrets Operator & Composant confirmé actif assurant la
+synchronisation de secrets depuis Vault vers Kubernetes. \\
+\hline
+
+HashiCorp Vault & Gestionnaire centralisé de secrets confirmé actif
+sur le cluster du projet. \\
+\hline
+
+Prometheus & Système de collecte et de stockage des métriques
+exposées par les services. \\
+\hline
+
+Grafana & Outil de visualisation des métriques de Prometheus et
+des logs de Loki dans des tableaux de bord. \\
+\hline
+
+Loki & Stockage centralisé de logs avec rétention configurée. \\
+\hline
+
+Alertmanager & Composant qui reçoit, déduplique et route les
+alertes émises par Prometheus. \\
+\hline
+
+OpenTelemetry Collector & Collecte des traces distribuées, confirmé
+actif. \\
+\hline
+
+Tempo & Stockage et consultation des traces collectées, confirmé
+actif. \\
+\hline
+
+Evidence collectors & Scripts qui agrègent automatiquement les
+artefacts produits aux différentes étapes du pipeline. \\
+\hline
+
+Validation reports & Rapports attestant que les scénarios
+fonctionnels ont été exécutés avec les résultats attendus. \\
+\hline
+
+Security reports & Synthèses des résultats des analyses Semgrep,
+Gitleaks, Trivy et des contrôles Kyverno. \\
+\hline
+
+Readiness report & Évaluation de la maturité de la plateforme sur
+plusieurs axes (sécurité, résilience, observabilité, gouvernance). \\
+\hline
+
+Final validation summary & Synthèse de l'état global de la
+plateforme à un instant donné. \\
+\hline
+
+Production readiness report & Évaluation spécifique de la
+préparation à un usage proche d'une production réelle. \\
+\hline
+
+Support pack & Archive autoporteuse rassemblant toutes les preuves
+nécessaires à l'évaluation du projet en soutenance. \\
+\hline
+
+\end{longtable}
+
+\subsection{Synthèse}
+
+Les deux tableaux précédents donnent une vue d'ensemble des outils
+mobilisés dans la chaîne DevSecOps de \textit{SecureRAG Hub}. Pris
+ensemble, ils relient la gouvernance du code à la production des
+preuves, en passant par la sécurité applicative, la construction
+contrôlée des images, la synchronisation GitOps, l'orchestration
+Kubernetes durcie, la gestion des données et l'observabilité. Le
+détail de leur articulation et de leur mise en œuvre, ainsi que le
+diagnostic complet ayant permis de confirmer plusieurs de ces
+statuts, est repris dans le chapitre d'analyse comparative et
+d'évaluation scientifique de la chaîne DevSecOps.
+
+%====================================================
+\section{Concepts de base}
+
+Cette section conserve uniquement les concepts indispensables à la
+lecture du chapitre. Les définitions techniques plus détaillées
+(orchestration interne, observabilité, sécurité runtime, secrets,
+preuves) sont reportées en annexe.
+
+\subsection{LLM}
+
+Un LLM (\textit{Large Language Model}) est un modèle de langage
+entraîné sur de grands corpus textuels, capable de produire du texte
+à partir d'un prompt. Il généralise à des tâches qu'il n'a pas vues
+explicitement pendant l'entraînement, mais ses sorties dépendent
+fortement de la formulation du prompt et restent sujettes à des
+erreurs factuelles.
+
+\subsection{RAG}
+
+Le RAG (\textit{Retrieval-Augmented Generation}) est une méthode qui
+ajoute, avant la génération, une phase de recherche dans une base
+documentaire. Les passages pertinents sont récupérés puis fournis au
+LLM afin que sa réponse soit ancrée dans des sources vérifiables.
+Cette approche améliore la fidélité aux contenus internes mais
+n'élimine pas tous les risques d'erreur.
+
+\subsection{Prompt injection}
+
+La \textit{prompt injection} est une attaque qui consiste à insérer
+des instructions dans une entrée utilisateur ou dans un document
+récupéré, afin de détourner le comportement du LLM. Elle peut viser
+à contourner les garde-fous du prompt système, à exfiltrer des
+données ou à faire produire des réponses inappropriées.
+
+\subsection{Hallucination}
+
+Une hallucination est une réponse d'un LLM qui paraît cohérente mais
+qui est factuellement incorrecte. Le RAG en réduit la fréquence
+lorsque la base documentaire est de bonne qualité, mais ne
+l'élimine pas complètement.
+
+\subsection{RBAC}
+
+Le RBAC (\textit{Role-Based Access Control}) est un modèle de
+contrôle d'accès qui attribue les permissions à des rôles, puis les
+rôles à des utilisateurs. Il est utilisé dans le projet aussi bien
+au niveau applicatif qu'au niveau Kubernetes.
+
+\subsection{CI/CD}
+
+La CI (\textit{Continuous Integration}) compile, teste et scanne le
+code à chaque modification. La CD (\textit{Continuous
+Delivery/Deployment}) scanne, signe et promeut les images jusqu'au
+cluster. Dans le projet, Jenkins est l'autorité CI/CD~: la CI est
+décrite dans le \texttt{Jenkinsfile}, et la chaîne de release dans
+le \texttt{Jenkinsfile.cd}.
+
+\subsection{SBOM}
+
+Le SBOM (\textit{Software Bill of Materials}) est l'inventaire
+exhaustif des composants logiciels d'une image~: paquets, versions,
+licences. Le projet le produit au format CycloneDX à l'aide de Syft.
+
+\subsection{Signature d'image}
+
+La signature d'image est une empreinte cryptographique attachée à
+une image conteneurisée, qui permet de vérifier son origine et son
+intégrité avant exécution. Le projet utilise Cosign pour produire
+ces signatures et Kyverno pour les vérifier à l'admission dans le
+cluster.
+
+\subsection{GitOps}
+
+Le GitOps est un modèle opérationnel dans lequel l'état déclaré dans
+un dépôt Git constitue la source de vérité unique de l'infrastructure
+et des applications~: un contrôleur (ArgoCD dans le projet) réconcilie
+en continu l'état observé du cluster avec cet état déclaré. Le projet
+mobilise ce modèle, avec des écarts de synchronisation documentés
+sur certaines \textit{Applications}.
+
+\subsection{Kubernetes}
+
+Kubernetes est un orchestrateur de conteneurs. Il place et redémarre
+les Pods, gère le réseau interne, applique des politiques de
+sécurité et permet la montée en charge. Le projet l'utilise en
+local via la distribution \texttt{kind}, qui exécute le cluster
+dans des conteneurs Docker.
+
+%====================================================
+\section{Analyse et critique de l'existant}
+
+L'analyse est organisée en cinq familles de solutions, suivies d'une
+synthèse critique. Pour chacune, on précise le rôle, les avantages,
+les limites et les raisons pour lesquelles elle ne couvre pas, à
+elle seule, le besoin visé par \textit{SecureRAG Hub}.
+
+\subsection{Plateformes SaaS d'entreprise}
+
+Cette famille regroupe les assistants conversationnels managés,
+proposés sous forme d'abonnement et intégrés à un écosystème cloud
+ou bureautique. Les références les plus représentatives sont ChatGPT
+Enterprise, Microsoft Copilot Studio, Amazon Q Business et IBM
+watsonx Assistant~\cite{openai_enterprise_admin_2026,
+microsoft_copilot_studio_2026,aws_q_business_2026,ibm_watsonx_2026}.
+
+Ces plateformes offrent un assistant conversationnel prêt à l'emploi,
+relié aux données et identités de l'entreprise par des connecteurs,
+avec une console d'administration centralisée. Leur maturité
+conversationnelle est élevée et leur intégration est rapide. En
+revanche, la dépendance au fournisseur est forte, la chaîne
+technique interne (build, scan, signature, promotion) reste opaque,
+la souveraineté sur les données et les modèles est limitée, et la
+démonstration locale autonome est pratiquement impossible. Elles ne
+conviennent donc pas à un projet qui doit exposer et manipuler la
+chaîne technique de bout en bout dans un cadre académique.
+
+\subsection{Plateformes cloud d'agents IA}
+
+Cette famille regroupe les services managés destinés à construire,
+gouverner et exploiter des agents IA dans un cloud public~: Google
+Vertex AI Agent Builder, Microsoft Azure AI Studio, AWS Bedrock
+Agents~\cite{google_agent_platform_2026}.
+
+Elles fournissent un outillage avancé pour assembler des agents
+combinant LLM, outils, fonctions et bases documentaires, avec accès
+à plusieurs modèles et intégration native aux services data du cloud
+hôte. La contrepartie est une dépendance au cloud d'origine, une
+portabilité limitée, des coûts qui croissent avec la volumétrie et
+une chaîne de preuve technique opaque pour l'utilisateur final. Comme
+les plateformes SaaS, elles ne peuvent pas être démontrées hors
+ligne dans leur intégralité.
+
+\subsection{Frameworks conversationnels open source}
+
+Cette famille regroupe les frameworks permettant de construire un
+assistant conversationnel personnalisé, déployable
+localement~\cite{rasa_docs_2026,botpress_docs_2026}. Rasa fournit
+les briques nécessaires à la construction d'un chatbot~: gestion des
+intents, des entités, du dialogue, des connecteurs et de
+l'exécution. Botpress propose une plateforme de conception
+d'agents avec une expérience utilisateur accessible.
+
+Ces frameworks autorisent un déploiement local, une bonne maîtrise
+des données et une personnalisation du dialogue. En revanche, ils ne
+fournissent pas, par eux-mêmes, une gouvernance RBAC complète au
+niveau plateforme, ni une chaîne DevSecOps intégrée, ni une
+stratégie de signature d'images, ni un catalogue multi-chatbots
+gouverné. L'ensemble doit être construit autour. Ils ne sont donc
+pas des plateformes complètes, mais des composants utiles.
+
+\subsection{Frameworks LLM/RAG}
+
+Cette famille regroupe les bibliothèques d'orchestration permettant
+de construire des chaînes LLM, RAG ou agentiques~: LangChain,
+LangGraph, LlamaIndex~\cite{langchain_retrieval_2026,
+langgraph_agentic_rag_2026}. Elles fournissent les abstractions
+nécessaires à l'assemblage des composants~: chargeurs de documents,
+embeddings, bases vectorielles, prompts, mémoire, agents, graphes
+d'exécution.
+
+Leur flexibilité est élevée et leur écosystème est actif. Cependant,
+elles ne couvrent pas l'authentification, l'autorisation, l'audit,
+la journalisation, le déploiement Kubernetes, la chaîne CI/CD, ni
+les politiques de sécurité. Sans ce socle, leur intégration dans un
+produit industriel reste exposée aux risques décrits par l'OWASP LLM
+Top~10. Elles ont vocation à être intégrées dans une évolution
+future de \textit{SecureRAG Hub}, sans dispenser du travail de
+plateforme qui constitue la version actuelle.
+
+\subsection{Outils DevSecOps}
+
+Cette famille regroupe les outils qui composent une chaîne CI/CD
+sécurisée~: serveurs d'automatisation (Jenkins, GitHub Actions),
+analyseurs statiques (Semgrep), détecteurs de secrets (Gitleaks),
+scanners de vulnérabilités (Trivy), générateurs de SBOM (Syft),
+outils de signature (Cosign), moteurs d'admission Kubernetes
+(Kyverno) et contrôleurs GitOps
+(ArgoCD)~\cite{nist_ssdf_800_218,slsa_spec_v1,sigstore_ccs_2022}.
+
+Pris individuellement, ces outils sont matures, largement adoptés et
+bien documentés. Pris isolément, ils ne forment cependant pas une
+chaîne~: leur orchestration, leur intégration et la production d'un
+support pack de preuves cohérent restent à la charge de l'équipe
+projet. Ils sont indispensables au socle de \textit{SecureRAG Hub},
+sans constituer à eux seuls une réponse à la problématique posée.
+
+\subsection{Étude individuelle des solutions existantes}
+\label{subsec:etudes_individuelles}
+
+Au-delà du regroupement par familles, chaque solution étudiée mérite
+une présentation indépendante. Cette sous-section examine, une à une,
+les principales solutions du marché. Chaque étude est accompagnée
+d'un tableau récapitulatif qui synthétise son éditeur, son type, son
+modèle de déploiement, ses fonctions de gouvernance et son
+adéquation au projet \textit{SecureRAG Hub}.
+
+\subsubsection{ChatGPT Enterprise}
+
+\textit{ChatGPT Enterprise} est l'offre professionnelle d'OpenAI
+destinée aux organisations. Elle ajoute à l'expérience grand public
+de ChatGPT des contrôles d'administration centralisés, un
+isolement contractuel des données, des fonctions de conformité et
+un accès aux modèles les plus
+avancés~\cite{openai_enterprise}\footnote{\url{https://help.openai.com/en/collections/5688074-chatgpt-enterprise-and-edu}}.
+Sa force réside dans la maturité conversationnelle immédiate et la
+rapidité de déploiement~; sa limite tient à la dépendance complète
+au fournisseur et à l'opacité de la chaîne technique sous-jacente.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & OpenAI \\
+\hline
+Type & Plateforme SaaS d'entreprise \\
+\hline
+Déploiement & Cloud managé exclusivement \\
+\hline
+Capacité IA / RAG & Native, modèle propriétaire \\
+\hline
+Gouvernance & Console d'administration, conformité, isolement
+contractuel \\
+\hline
+Avantages & Maturité conversationnelle élevée, intégration rapide \\
+\hline
+Limites & Dépendance fournisseur, chaîne technique opaque,
+souveraineté faible \\
+\hline
+Adéquation au projet & Faible~: incompatible avec l'exigence de
+démonstration locale et de visibilité DevSecOps \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de ChatGPT Enterprise.}
+\label{tab:etude_chatgpt}
+\end{table}
+
+\subsubsection{Microsoft Copilot Studio}
+
+\textit{Microsoft Copilot Studio} est une plateforme de création
+d'agents conversationnels intégrée à l'écosystème Microsoft~365 et
+à la Power Platform~\cite{microsoft_copilot_studio}\footnote{\url{https://learn.microsoft.com/en-us/microsoft-copilot-studio/}}. Elle s'adresse
+aux organisations déjà engagées dans cet écosystème et propose des
+connecteurs vers les sources de connaissance d'entreprise. Son
+intérêt principal est l'intégration immédiate avec Teams,
+SharePoint et les services Azure~; sa contrepartie est une
+dépendance forte à Microsoft et une faible portabilité.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & Microsoft \\
+\hline
+Type & Plateforme SaaS de création d'agents \\
+\hline
+Déploiement & Cloud managé (Azure / Microsoft~365) \\
+\hline
+Capacité IA / RAG & Native via Azure OpenAI et connecteurs \\
+\hline
+Gouvernance & Héritage des politiques Microsoft~365 et Entra ID \\
+\hline
+Avantages & Intégration profonde à l'écosystème Microsoft, faible
+effort initial \\
+\hline
+Limites & Dépendance Microsoft, souveraineté limitée hors d'Azure \\
+\hline
+Adéquation au projet & Faible~: incompatible avec l'exigence de
+maîtrise locale de la chaîne DevSecOps \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de Microsoft Copilot Studio.}
+\label{tab:etude_copilot}
+\end{table}
+
+\subsubsection{Amazon Q Business}
+
+\textit{Amazon Q Business} est l'assistant d'entreprise proposé par
+AWS, conçu pour exploiter les données internes des organisations
+tout en respectant leurs identités et permissions
+existantes~\cite{aws_q_business}\footnote{\url{https://docs.aws.amazon.com/amazonq/latest/qbusiness-ug/what-is.html}}. Il s'inscrit dans une logique
+d'intégration native aux services AWS et offre une administration
+unifiée. Sa principale limite, du point de vue du projet, tient à
+la dépendance au cloud AWS et à la faible visibilité offerte sur
+les couches techniques sous-jacentes.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & Amazon Web Services \\
+\hline
+Type & Assistant d'entreprise managé \\
+\hline
+Déploiement & Cloud AWS exclusivement \\
+\hline
+Capacité IA / RAG & Native, connecteurs vers les sources
+d'entreprise \\
+\hline
+Gouvernance & Intégration IAM AWS, respect des permissions
+existantes \\
+\hline
+Avantages & Intégration native aux services AWS, gestion fine des
+identités \\
+\hline
+Limites & Dépendance AWS, runtime peu manipulable, faible
+souveraineté \\
+\hline
+Adéquation au projet & Faible~: incompatible avec l'exigence de
+démonstration hors cloud \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle d'Amazon Q Business.}
+\label{tab:etude_aws_q}
+\end{table}
+
+\subsubsection{Google Vertex AI Agent Builder}
+
+\textit{Vertex AI Agent Builder} est la plateforme cloud de Google
+destinée à la création, à la gouvernance et à l'optimisation
+d'agents IA~\cite{google_agent_builder}\footnote{\url{https://docs.cloud.google.com/agent-builder}}. Elle s'appuie sur les
+modèles Gemini et sur l'ensemble des services data de Google
+Cloud. Elle propose un outillage avancé pour assembler des agents
+complexes, au prix d'une dépendance significative à
+l'infrastructure du fournisseur.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & Google Cloud \\
+\hline
+Type & Plateforme cloud de création d'agents IA \\
+\hline
+Déploiement & Cloud Google exclusivement \\
+\hline
+Capacité IA / RAG & Native, modèles Gemini et outillage RAG
+intégré \\
+\hline
+Gouvernance & Console Google Cloud, IAM, observabilité native \\
+\hline
+Avantages & Outillage d'agents avancé, intégration aux services
+data Google \\
+\hline
+Limites & Dépendance Google Cloud, portabilité limitée \\
+\hline
+Adéquation au projet & Faible~: démonstration locale non
+envisageable \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de Google Vertex AI Agent Builder.}
+\label{tab:etude_vertex}
+\end{table}
+
+\subsubsection{IBM watsonx Assistant}
+
+\textit{IBM watsonx Assistant} est une plateforme d'assistants
+conversationnels orientée entreprise, intégrée à la suite
+\textit{watsonx}~\cite{ibm_watsonx_assistant}\footnote{\url{https://cloud.ibm.com/docs/watson-assistant}}. IBM met en avant la
+gouvernance des données, la conformité et l'intégration avec ses
+propres services d'IA. La solution est mature mais son déploiement
+demande un effort plus important que les plateformes SaaS plus
+récentes, et sa centration sur l'écosystème IBM réduit la
+flexibilité d'intégration à un cluster Kubernetes local.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & IBM \\
+\hline
+Type & Assistant conversationnel d'entreprise \\
+\hline
+Déploiement & Cloud managé, options on-premise partielles \\
+\hline
+Capacité IA / RAG & Intégrée à la suite watsonx \\
+\hline
+Gouvernance & Gouvernance des données et conformité avancées \\
+\hline
+Avantages & Maturité d'entreprise, omnicanalité, gouvernance
+forte \\
+\hline
+Limites & Mise en œuvre lourde, peu centrée sur Kubernetes local \\
+\hline
+Adéquation au projet & Moyenne~: gouvernance pertinente, mais
+écart d'effort d'intégration significatif \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle d'IBM watsonx Assistant.}
+\label{tab:etude_watsonx}
+\end{table}
+
+\subsubsection{Rasa}
+
+\textit{Rasa} est un framework conversationnel open source qui
+permet de construire des assistants déployables localement, avec
+un contrôle complet sur le code et les
+données~\cite{rasa_docs}\footnote{\url{https://rasa.com/docs/}}.
+Il offre la souveraineté technique recherchée par le projet, mais
+ne couvre pas, par lui-même, la gouvernance multi-chatbots, la
+chaîne DevSecOps complète, la signature d'images ou les politiques
+d'admission Kubernetes~: l'ensemble du socle doit être construit
+autour de lui.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & Rasa Technologies \\
+\hline
+Type & Framework conversationnel open source \\
+\hline
+Déploiement & Local, conteneurisé, on-premise \\
+\hline
+Capacité IA / RAG & Partielle~: NLU intégré, RAG à construire \\
+\hline
+Gouvernance & À construire au niveau plateforme \\
+\hline
+Avantages & Souveraineté, contrôle total des données, déploiement
+local \\
+\hline
+Limites & Pas de plateforme intégrée~; gouvernance, sécurité et
+DevSecOps à ajouter \\
+\hline
+Adéquation au projet & Bonne sur la souveraineté, partielle sur la
+gouvernance multi-chatbots \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de Rasa.}
+\label{tab:etude_rasa}
+\end{table}
+
+\subsubsection{Botpress}
+
+\textit{Botpress} est une plateforme de conception et d'exploitation
+d'agents conversationnels, proposant à la fois une interface de
+modélisation accessible et un moteur
+d'exécution~\cite{botpress_docs}\footnote{\url{https://botpress.com/docs}}.
+Son interface visuelle facilite la prise en main, mais sa
+souveraineté reste partielle selon le mode de déploiement, et son
+intégration à une chaîne DevSecOps complète demande des
+développements complémentaires.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & Botpress \\
+\hline
+Type & Plateforme de conception d'agents conversationnels \\
+\hline
+Déploiement & Cloud managé ou self-hosted selon offre \\
+\hline
+Capacité IA / RAG & Partielle, intégration LLM possible \\
+\hline
+Gouvernance & Disponible, dépend du mode de déploiement \\
+\hline
+Avantages & Expérience de conception accessible, logique d'agents
+intégrée \\
+\hline
+Limites & Souveraineté partielle, DevSecOps à compléter \\
+\hline
+Adéquation au projet & Moyenne~: utile pour la modélisation, socle
+sécurité à construire \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de Botpress.}
+\label{tab:etude_botpress}
+\end{table}
+
+\subsubsection{LangChain et LangGraph}
+
+\textit{LangChain} et \textit{LangGraph} sont deux bibliothèques
+d'orchestration LLM développées par le même éditeur. LangChain
+fournit les abstractions de base pour chaîner appels de modèles,
+récupération documentaire et outils
+externes~\cite{langchain_docs}\footnote{\url{https://www.langchain.com/}}.
+LangGraph étend cette approche par une exécution sous forme de
+graphe d'états, mieux adaptée aux workflows agentiques
+complexes~\cite{langgraph_docs}\footnote{\url{https://docs.langchain.com/oss/python/langgraph/overview}}.
+Ces
+bibliothèques offrent une flexibilité importante, mais ne
+constituent pas, à elles seules, une plateforme~: l'authentification,
+l'audit, le déploiement et la sécurité doivent être construits
+autour.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & LangChain (société et communauté open source) \\
+\hline
+Type & Bibliothèques d'orchestration LLM et agents \\
+\hline
+Déploiement & Local ou cloud, embarquées dans une application \\
+\hline
+Capacité IA / RAG & Native, large catalogue de connecteurs \\
+\hline
+Gouvernance & Non incluse~; à porter au niveau applicatif \\
+\hline
+Avantages & Flexibilité élevée, écosystème actif, support
+agentique \\
+\hline
+Limites & Briques techniques sans plateforme complète \\
+\hline
+Adéquation au projet & Élevée comme briques cibles pour le futur
+moteur RAG \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de LangChain et LangGraph.}
+\label{tab:etude_langchain}
+\end{table}
+
+\subsubsection{LlamaIndex}
+
+\textit{LlamaIndex} est une bibliothèque orientée indexation
+documentaire et orchestration RAG, conçue pour faciliter l'ingestion
+de données hétérogènes et leur exploitation par un
+LLM~\cite{llamaindex_docs}\footnote{\url{https://developers.llamaindex.ai/python/framework/}}. Elle est complémentaire à LangChain
+plutôt que concurrente. Comme cette dernière, elle ne fournit pas
+de plateforme complète~: elle se positionne au niveau de
+l'orchestration documentaire.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.6cm}|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Caractéristique}} &
+\textcolor{white}{\textbf{Valeur}} \\
+\hline
+Éditeur & LlamaIndex (société et communauté open source) \\
+\hline
+Type & Bibliothèque d'indexation et d'orchestration RAG \\
+\hline
+Déploiement & Local ou cloud, embarquée dans une application \\
+\hline
+Capacité IA / RAG & Native, orientée ingestion et indexation \\
+\hline
+Gouvernance & Non incluse~; à porter au niveau plateforme \\
+\hline
+Avantages & Couverture large des sources documentaires,
+abstractions claires \\
+\hline
+Limites & Brique d'orchestration, pas de plateforme complète \\
+\hline
+Adéquation au projet & Élevée comme brique cible pour la
+vectorisation documentaire \\
+\hline
+\end{tabularx}
+\caption{Étude individuelle de LlamaIndex.}
+\label{tab:etude_llamaindex}
+\end{table}
+
+L'examen individuel de ces neuf solutions met en évidence un point
+commun~: aucune d'entre elles ne couvre simultanément la
+souveraineté locale, la gouvernance RBAC multi-chatbots, la
+chaîne DevSecOps visible et la préparation à une intégration
+RAG/LLM contrôlée. Les plateformes SaaS et cloud excellent sur
+l'expérience conversationnelle mais masquent la chaîne technique~;
+les frameworks open source offrent souveraineté et flexibilité,
+mais reposent sur un travail de plateforme à construire. Cette
+observation prépare la synthèse critique présentée dans la
+sous-section suivante.
+
+\subsection{Synthèse critique}
+
+L'étude de l'existant ne se limite pas à une comparaison rapide
+des outils disponibles. Elle vise à analyser, de manière
+structurée, les principales solutions du marché et les frameworks
+techniques susceptibles de répondre partiellement au besoin
+identifié. Après l'examen individuel conduit dans la sous-section
+précédente, la présente synthèse compare ces solutions selon
+plusieurs critères~: nature de la solution, capacité IA/RAG,
+gouvernance, possibilité de déploiement local, visibilité sur la
+chaîne DevSecOps, souveraineté technique et limites par rapport au
+contexte de \textit{SecureRAG Hub}.
+
+L'analyse repose principalement sur les documentations officielles des éditeurs et des 
+frameworks : OpenAI pour ChatGPT Enterprise~\cite{openai_enterprise}, Microsoft pour 
+Copilot Studio~\cite{microsoft_copilot_studio}, AWS pour Amazon Q 
+Business~\cite{aws_q_business}, Google Cloud pour Vertex AI Agent 
+Builder~\cite{google_agent_builder}, IBM pour watsonx 
+Assistant~\cite{ibm_watsonx_assistant}, ainsi que les documentations de 
+Rasa~\cite{rasa_docs}, Botpress~\cite{botpress_docs}, 
+LangChain~\cite{langchain_docs}, LangGraph~\cite{langgraph_docs} et 
+LlamaIndex~\cite{llamaindex_docs}.
+
+L'examen individuel détaillé de chaque solution, accompagné de son
+tableau récapitulatif, a été conduit dans la sous-section
+précédente \ref{subsec:etudes_individuelles}. La présente section
+en propose la synthèse comparative.
+
+\subsubsection{Synthèse comparative}
+
+Le tableau~\ref{tab:comparatif_synthetique} présente une comparaison synthétique des 
+solutions existantes au regard des critères retenus pour \textit{SecureRAG Hub} : capacité 
+IA/RAG, gouvernance, déploiement local, visibilité DevSecOps, souveraineté technique 
+et limite principale. La colonne \textit{IA/RAG} indique la disponibilité native d'une 
+intégration LLM ; la colonne \textit{Dépl. local} mesure la possibilité de démontrer la 
+solution hors ligne ; la colonne \textit{DevSecOps visible} évalue la possibilité d'exposer 
+la chaîne technique ; la colonne \textit{Souv.} évalue le degré de souveraineté sur les 
+artefacts.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{|p{2.6cm}|p{1.7cm}|C|C|C|C|C|Y|}
+\hline
+\rowcolor{HeaderBlue}
+\textcolor{white}{\textbf{Solution}} &
+\textcolor{white}{\textbf{Type}} &
+\textcolor{white}{\textbf{IA/RAG}} &
+\textcolor{white}{\textbf{Gouv.}} &
+\textcolor{white}{\makecell{\textbf{Dépl.}\\\textbf{local}}} &
+\textcolor{white}{\makecell{\textbf{DevSecOps}\\\textbf{visible}}} &
+\textcolor{white}{\textbf{Souv.}} &
+\textcolor{white}{\textbf{Limite principale}} \\
+\hline
+
+ChatGPT Enterprise & SaaS &
+\oui & \eleve & \non & \faible & \moyen &
+Dépendance fournisseur, chaîne technique opaque. \\
+\hline
+
+Microsoft Copilot Studio & SaaS &
+\oui & \eleve & \non & \faible & \faible &
+Dépendance à l'écosystème Microsoft. \\
+\hline
+
+Amazon Q Business & SaaS &
+\oui & \eleve & \non & \faible & \faible &
+Dépendance AWS, runtime peu manipulable. \\
+\hline
+
+Google Vertex AI Agent Builder & Cloud agents &
+\oui & \eleve & \non & \moyen & \faible &
+Dépendance Google Cloud. \\
+\hline
+
+IBM watsonx Assistant & SaaS &
+\oui & \eleve & \partiel & \moyen & \moyen &
+Mise en œuvre lourde, peu centrée Kubernetes local. \\
+\hline
+
+Rasa & Framework conv. &
+\partiel & \moyen & \oui & \moyen & \eleve &
+Gouvernance, sécurité et DevSecOps à construire. \\
+\hline
+
+Botpress & Framework conv. &
+\partiel & \moyen & \partiel & \faible & \moyen &
+Souveraineté et DevSecOps à compléter. \\
+\hline
+
+LangChain / LangGraph & Framework LLM/RAG &
+\oui & \faible & \oui & \moyen & \eleve &
+Briques techniques sans plateforme complète. \\
+\hline
+
+LlamaIndex & Framework LLM/RAG &
+\oui & \faible & \oui & \moyen & \eleve &
+Orchestration RAG sans plateforme. \\
+\hline
+
+\textit{SecureRAG Hub} & Plateforme &
+\prep & \eleve & \oui & \eleve & \eleve &
+Performance conversationnelle reportée en évolution. \\
+\hline
+
+\end{tabularx}
+\caption{Étude comparative des solutions existantes par rapport aux besoins de SecureRAG Hub.}
+\label{tab:comparatif_synthetique}
+\end{table}
+
+\textit{Ce tableau ne vise pas à établir un classement commercial des solutions, mais à 
+comparer leur adéquation avec les besoins spécifiques du projet \textit{SecureRAG Hub} : 
+souveraineté, démonstration locale, maîtrise de la chaîne DevSecOps, gouvernance RBAC, 
+sécurité Kubernetes et préparation à l'intégration RAG/LLM.}
+
+\subsubsection{Analyse transversale}
+
+L'étude individuelle des solutions montre que les plateformes SaaS telles que ChatGPT 
+Enterprise, Microsoft Copilot Studio, Amazon Q Business ou IBM watsonx Assistant 
+offrent une forte maturité fonctionnelle et conversationnelle. Elles sont adaptées aux 
+organisations qui souhaitent bénéficier rapidement d'assistants IA prêts à l'emploi. 
+Cependant, elles masquent une grande partie de la chaîne technique interne et imposent 
+une dépendance importante à l'écosystème du fournisseur.
+
+Les plateformes cloud d'agents IA, comme Google Vertex AI Agent Builder, offrent des 
+capacités avancées d'orchestration, de connexion aux données et d'intégration avec les 
+services cloud. Leur limite principale est la portabilité réduite et la difficulté à reproduire 
+localement l'ensemble de la chaîne dans un cadre académique ou souverain.
+
+Les frameworks conversationnels open source, tels que Rasa et Botpress, apportent plus 
+de contrôle et une meilleure possibilité de déploiement local. Toutefois, ils ne fournissent 
+pas nativement les mécanismes de gouvernance, de sécurité, de DevSecOps, de signature 
+d'images ou de preuves techniques nécessaires à une plateforme complète.
+
+Les frameworks LLM/RAG comme LangChain, LangGraph et LlamaIndex sont très 
+pertinents pour construire la future couche RAG de \textit{SecureRAG Hub}. Néanmoins, 
+ils restent des bibliothèques d'orchestration ou d'indexation, et non des plateformes 
+sécurisées, gouvernées et industrialisées.
+
+Ainsi, \textit{SecureRAG Hub} ne cherche pas à concurrencer directement les plateformes 
+SaaS sur la puissance conversationnelle immédiate. Sa valeur ajoutée se situe ailleurs : 
+maîtrise locale, souveraineté technique, gouvernance RBAC, sécurité Kubernetes, chaîne 
+DevSecOps visible, SBOM, signature, audit et production de preuves. Cette orientation 
+répond à un besoin spécifique que les solutions étudiées ne couvrent pas simultanément : 
+démontrer une plateforme de chatbots métiers sécurisée, industrialisée et prête à évoluer 
+vers une intégration RAG/LLM complète.
+
+%====================================================
+\section{Solution proposée}
+
+\subsection{Présentation de SecureRAG Hub}
+
+La solution proposée est \textit{SecureRAG Hub}, plateforme
+modulaire de chatbots métiers sécurisés dont la valeur réside dans
+l'articulation entre couche applicative, couche d'exécution
+Kubernetes et couche DevSecOps. Cette articulation rejoint les
+recommandations relatives aux architectures microservices
+sécurisées~\cite{nist_sp_800_204}, au développement logiciel
+sécurisé~\cite{nist_ssdf_800_218}, à la provenance des
+artefacts~\cite{slsa_spec_v1} et au contrôle d'accès par
+rôles~\cite{sandhu_rbac_1996}.
+
+La plateforme distingue le périmètre officiellement démontré
+(services applicatifs, gouvernance, déploiement sécurisé) des
+extensions IA/RAG, traitées comme une évolution architecturale
+préparée. Cette séparation évite une dépendance excessive à un
+moteur LLM réel tout en conservant une architecture compatible avec
+son intégration future.
+
+\subsection{Architecture générale proposée}
+
+L'architecture est microservices. Le découpage répond à l'exigence
+de séparer clairement les responsabilités fonctionnelles
+(authentification et utilisateurs, catalogue de chatbots,
+conversations, audit) et de permettre une évolution différenciée de
+chaque composant. Les services communiquent via des APIs REST
+contractualisées (OpenAPI).
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=1.9cm,
+        every node/.style={draw, rounded corners, align=center,
+            minimum width=3.6cm, minimum height=0.9cm}
+    ]
+        \node[fill=blue!10] (portal) at (0,0) {Portail Laravel\\Blade};
+        \node[fill=green!10] (services) at (5,0) {Services
+            applicatifs\\(microservices)};
+        \node[fill=gray!15] (k8s) at (0,-2) {Kubernetes\\\texttt{kind}};
+        \node[fill=red!10] (devsecops) at (5,-2) {Jenkins\\DevSecOps};
+        \node[fill=orange!10] (proofs) at (2.5,-4) {Artefacts\\et
+            preuves};
+
+        \draw[->, thick] (portal) -- (services);
+        \draw[->, thick] (services) -- (k8s);
+        \draw[->, thick] (devsecops) -- (services);
+        \draw[->, thick] (devsecops) -- (proofs);
+        \draw[->, thick] (k8s) -- (proofs);
+    \end{tikzpicture}
+    \caption{Vue simplifiée de l'architecture SecureRAG Hub.}
+    \label{fig:vue_simplifiee_securerag}
+\end{figure}
+
+Les détails techniques (organisation des dépôts, manifests, scripts,
+namespaces, ports, contrats OpenAPI complets) sont présentés dans le
+chapitre de conception et dans les annexes techniques.
+
+\subsection{Valeur ajoutée par rapport à l'existant}
+
+La valeur ajoutée de \textit{SecureRAG Hub} se situe à
+l'intersection de quatre apports.
+
+\paragraph{Souveraineté et démonstration locale.} La plateforme
+fonctionne intégralement dans un environnement local. Les images,
+manifests, artefacts et secrets sont sous contrôle direct. Aucune
+fonctionnalité du scénario officiel ne dépend d'un service cloud
+externe.
+
+\paragraph{Chaîne DevSecOps visible.} À la différence des solutions
+SaaS, chaque étape de la chaîne est exposée et manipulable~:
+analyse statique, scan de secrets, scan de vulnérabilités,
+génération de SBOM, signature, promotion par digest, synchronisation
+GitOps, politiques d'admission. Les artefacts produits constituent
+une preuve continue de la qualité de la chaîne.
+
+\paragraph{Gouvernance applicative et infrastructure.} Le RBAC
+applicatif sépare les rôles utilisateurs, administrateurs plateforme
+et administrateurs sécurité. Le RBAC Kubernetes restreint les droits
+des composants techniques au strict nécessaire. Les NetworkPolicies
+n'ouvrent que les flux requis.
+
+\paragraph{Architecture prête à accueillir le RAG.} L'orchestration
+RAG/LLM n'est pas une dépendance du scénario démontré, l'architecture est conçue pour l'intégrer : contrats de service prévus, base vectorielle préparée, séparation entre la couche conversationnelle et la couche d'orchestration IA.
+
+\subsection{Méthodologie de recherche : Design Science Research (DSR)}
+\label{subsec:dsr_methodology}
+
+Pour mener à bien ce travail de recherche appliquée situé à la confluence du génie logiciel, de la sécurité des systèmes distribués et de l'intelligence artificielle cognitive, nous adoptons la méthodologie \textit{Design Science Research} (DSR), théorisée par Hevner et al. \cite{hevner2004design}. La DSR s'attache à résoudre des problèmes d'organisation complexes par la création, l'évaluation et la formalisation d'artefacts technologiques innovants. Elle s'articule autour de trois cycles fondamentaux qui guident notre progression scientifique : le cycle de pertinence (\textit{Relevance Cycle}), le cycle de rigueur (\textit{Rigor Cycle}) et le cycle de conception (\textit{Design Cycle}).
+
+La figure~\ref{fig:dsr_cycles} illustre l'adaptation du modèle de Hevner au projet \textit{SecureRAG Hub}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.8cm and 1.0cm,
+        every node/.style={draw, rounded corners, align=center, inner sep=6pt, minimum height=1.2cm},
+        env/.style={fill=fillBlue, draw=clrBlue, text=black, minimum width=3.8cm, font=\small},
+        res/.style={fill=fillGreen, draw=clrGreen, text=black, minimum width=3.8cm, font=\small},
+        kb/.style={fill=fillPurple, draw=clrPurple, text=black, minimum width=3.8cm, font=\small},
+        cycle/.style={draw, ellipse, fill=fillCoral, draw=clrCoral, font=\small\bfseries, minimum width=2.4cm}
+    ]
+        % Nodes
+        \node[env] (environ) at (-5.0, 0) {\textbf{Environnement (Contexte)}\\- Besoins de sécurité RAG\\- Microservices d'entreprise\\- Contraintes de latence\\- Données métiers sensibles};
+        \node[res] (research) at (0, 0) {\textbf{Recherche DSR (Artefacts)}\\- AI Security Layer\\- Comité Multi-Master\\- Pipeline DevSecOps\\- Observabilité eBPF};
+        \node[kb] (knowledge) at (5.0, 0) {\textbf{Base de connaissances}\\- Théorème de Condorcet\\- OWASP LLM Top 10\\- Frameworks CI/CD\\- Standards CNCF};
+
+        \node[cycle] (c1) at (-2.5, 2.0) {Cycle de\\Pertinence};
+        \node[cycle] (c2) at (0, -2.5) {Cycle de\\Conception};
+        \node[cycle] (c3) at (2.5, 2.0) {Cycle de\\Rigueur};
+
+        % Connections
+        \draw[thick, <->] (environ) -- (c1);
+        \draw[thick, <->] (c1) -- (research);
+        
+        \draw[thick, <->] (research) -- (c2);
+        
+        \draw[thick, <->] (research) -- (c3);
+        \draw[thick, <->] (c3) -- (knowledge);
+        
+    \end{tikzpicture}
+    \caption{Cycles de la démarche Design Science Research appliquée à SecureRAG Hub (adapté de Hevner \cite{hevner2004design}).}
+    \label{fig:dsr_cycles}
+\end{figure}
+
+\subsubsection{Le cycle de pertinence (Relevance Cycle)}
+Le cycle de pertinence relie l'environnement applicatif aux activités de recherche. Dans notre étude, les exigences proviennent des défis de sécurité posés par l'introduction d'assistants conversationnels basés sur les LLM dans les réseaux d'entreprise (ex. fuite d'informations RH, contournement des privilèges par injection de prompts). L'environnement de test fourni par DK Soft permet de formuler ces besoins opérationnels de manière empirique et d'établir des critères de validation stricts : le taux d'erreur décisionnelle (F1-score), le rappel face aux injections indirectes et la latence moyenne ajoutée par les mécanismes de filtrage.
+
+\subsubsection{Le cycle de rigueur (Rigor Cycle)}
+Le cycle de rigueur assure le fondement scientifique des contributions en s'appuyant sur la base de connaissances existante (état de l'art). Nous mobilisons des théories et techniques issues de la recherche académique récente (2023--2026) :
+\begin{itemize}
+    \item La modélisation mathématique du consensus pondéré, en adaptant le théorème du jury de Condorcet \cite{condorcet1785} et les règles de décision optimales sous incertitude de Nitzan et Paroush \cite{nitzan1982} ;
+    \item Les taxonomies d'attaques LLM formalisées par l'OWASP et le modèle de surface d'attaque des agents conversationnels \cite{lasm2026layered} ;
+    \item Les standards de sécurité cloud-native (NIST SSDF \cite{nist_ssdf_800_218}, SLSA \cite{slsa_spec_v1}).
+\end{itemize}
+En retour, les résultats évalués de notre prototype de sécurité multi-strate alimentent la base de connaissances par des métriques réelles d'efficacité comportementale.
+
+\subsubsection{Le cycle de conception (Design Cycle)}
+Le cœur de la DSR réside dans ce cycle itératif de construction et d'évaluation des artefacts. Pour SecureRAG Hub, la conception s'articule autour de trois itérations majeures :
+\begin{enumerate}
+    \item \textbf{Itération 1 : Infrastructure et Pipeline de Livraison (Artefact Logiciel).} Construction de la chaîne DevSecOps durcie, de la conteneurisation des services et de l'automatisation des déploiements Kubernetes GitOps.
+    \item \textbf{Itération 2 : Couche Sécurité Cognitive Multi-Strate (Artefact Conceptuel et Algorithmique).} Conception de la structure AI Security et implémentation des moteurs lexical, sémantique et délibératif.
+    \item \textbf{Itération 3 : Consensus Pondéré et Délibération Multi-Agents (Artefact Decisionnel).} Modélisation et implémentation du comité de Masters et évaluation quantitative des gains statistiques en précision de détection.
+\end{enumerate}
+
+Chaque incrément d'architecture subit une évaluation rigoureuse en conditions réelles, permettant d'affiner itérativement les algorithmes de décision (scoring de risque, consensus) et les règles d'admission.
+
+\subsection{Évaluation scientifique des artefacts et critères de performance}
+
+Afin d'éviter tout jugement subjectif sur l'adéquation de la plateforme, l'évaluation des artefacts construits repose sur un ensemble de métriques scientifiques quantifiables :
+\begin{itemize}
+    \item \textbf{Robustesse Cognitive (Rappel et Précision) :} Mesure de la capacité à détecter des injections de prompts et des tentatives d'exfiltration. Le score F1 constitue notre métrique pivot pour évaluer le gain apporté par le comité multi-agents.
+    \item \textbf{Performances SRE et DORA (DevOps Research and Assessment) :} Évaluation de la rapidité et de la fiabilité de la chaîne DevSecOps par le biais du \textit{Mean Time To Detect} (MTTD) et du \textit{Mean Time To Respond} (MTTR) lors des anomalies détectées par Falco (eBPF).
+    \item \textbf{Efficacité Computationnelle :} Évaluation de la latence induite par les strates d'IA et mesure de la consommation de jetons (tokens) LLM pour démontrer la viabilité économique du filtrage multi-strate.
+\end{itemize}
+
+\section{Bénéfices scientifiques, perspectives et conclusion}
+
+\subsection{Bénéfices de l'approche DSR}
+L'application de la démarche DSR a permis d'apporter des bénéfices tangibles sur plusieurs plans :
+\begin{itemize}
+    \item \textbf{Sur le plan conceptuel :} Formalisation du paradigme de filtrage multi-strate (AI-Sec) et modélisation du consensus pondéré, fournissant un cadre générique indépendant du domaine d'application.
+    \item \textbf{Sur le plan technologique :} Une plateforme de microservices opérationnelle, conteneurisée et déployée selon les principes GitOps, démontrant la faisabilité technique de la cohabitation sécurisée de plusieurs chatbots sur un cluster Kubernetes.
+    \item \textbf{Sur le plan de l'évaluation :} Une méthodologie d'audit et de mesures empiriques (scans de sécurité, tests de charge, campagnes d'attaques sémantiques) garantissant la reproductibilité scientifique des résultats.
+\end{itemize}
+
+\subsection{Perspectives de recherche}
+Les perspectives d'évolution de ces travaux de recherche s'orientent vers quatre axes principaux :
+\begin{itemize}
+    \item \textbf{Auto-calibration et apprentissage en ligne :} L'adaptation automatique des poids du consensus décisionnel par apprentissage par renforcement en fonction des retours d'audit.
+    \item \textbf{Durcissement face aux agents adversariaux :} Analyse de la résilience du protocole de délibération dans l'hypothèse d'une compromission interne de l'un des Masters.
+    \item \textbf{Enrichissement sémantique par graphe de connaissances :} L'intégration d'un \textit{Security Knowledge Graph} pour améliorer la pertinence du contexte de sécurité des chatbots métiers.
+    \item \textbf{Généralisation à d'autres domaines :} L'application et l'évaluation du modèle de détection multi-strate sur des corpus documentaires hautement spécialisés (juridique, médical, financier) pour en mesurer la transférabilité.
+\end{itemize}
+
+\subsection{Conclusion du chapitre}
+Ce chapitre d'étude préalable et d'état de l'art a permis de poser les fondements théoriques et techniques de \textit{SecureRAG Hub}. L'analyse critique des solutions du marché montre que si les offres SaaS et les frameworks existants répondent de manière fragmentée aux besoins (soit sur la couche CI/CD, soit sur l'orchestration conversationnelle), aucun ne propose un cadre unifié de sécurité et de livraison continue par conception. C'est ce manque de l'état de l'art que notre recherche vise à combler en introduisant la plateforme modulaire SecureRAG Hub, régie par la méthodologie DSR. Le chapitre suivant détaillera la conception architecturale globale et la cinématique des microservices de la plateforme.

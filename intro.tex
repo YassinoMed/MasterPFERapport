@@ -1,0 +1,96 @@
+\chapter*{Introduction générale}
+
+L'intelligence artificielle générative, dont l'essor a bouleversé en quelques années à peine les usages numériques, a profondément reconfiguré la manière dont les organisations envisagent l'accès au savoir, l'assistance aux utilisateurs et l'automatisation de leurs processus internes. Parmi les approches qui ont retenu l'attention des chercheurs comme des praticiens, les systèmes conversationnels fondés sur le paradigme \textbf{Retrieval-Augmented Generation} (RAG) se distinguent par leur capacité à pallier les insuffisances intrinsèques des modèles génératifs purs : en articulant génération automatique de réponses et exploitation raisonnée de bases documentaires spécialisées, ils confèrent aux systèmes une pertinence contextuelle que les modèles seuls, aussi vastes soient leurs corpus d'entraînement, peinent structurellement à atteindre.
+
+Cette maturation technique s'est toutefois accompagnée d'un déséquilibre que la littérature parue entre 2023 et 2026 commence seulement à documenter. Les cadres d'orchestration multi-agents les plus déployés en production partagent un trait commun désormais bien identifié dans la recherche récente. \textbf{AutoGen}, dont le modèle conversationnel structuré autour d'échanges libres entre agents a été formalisé par ses propres concepteurs~\cite{wu2023autogen}, \textbf{LangGraph}, qui privilégie le contrôle explicite des états et des transitions, et \textbf{CrewAI}, organisé autour de la délégation de rôles, ont tous été conçus en priorité pour la coordination fonctionnelle des agents, et non pour la sécurité par conception. Les contrôles de sécurité y demeurent, pour l'essentiel, laissés à la charge de l'implémenteur. Cette carence n'a rien d'anecdotique. Les travaux les plus récents sur les défaillances des systèmes multi-agents montrent qu'une part substantielle d'entre elles trouve son origine dans la structure même de l'interaction entre agents, plutôt que dans une vulnérabilité imputable à un agent isolé~\cite{cemri2025whyfail} ; ce constat est corroboré par la démonstration empirique de la propagation d'injections de prompts d'un agent à l'autre au sein de pipelines conversationnels multi-agents~\cite{leetiwari2024promptinfection}, ainsi que par l'analyse topologique de la sûreté des réseaux d'agents~\cite{yu2024netsafe}. Une synthèse récente de la surface d'attaque des agents fondés sur des LLM qualifie même ce type de défaillance de propriété du graphe d'interaction lui-même, irréductible à un simple durcissement agent par agent~\cite{lasm2026layered}. Le problème se situe ainsi hors de portée des mécanismes de sécurité proposés par défaut par les frameworks d'orchestration existants.
+
+Du côté de la sécurisation spécifique des systèmes RAG, la littérature converge vers un constat analogue de fragmentation. Les défenses documentées demeurent, pour l'essentiel, des mécanismes ponctuels : détection d'injections de prompts indirectes en amont du pipeline~\cite{greshake2023promptinjection}, ou filtrage en périphérie de la génération à la manière d'un pare-feu dédié~\cite{yao2025controlnet} ; aucun cadre recensé n'articule cette sécurisation avec la gouvernance de plusieurs chatbots métiers coexistant sur une même infrastructure, ni avec les pratiques DevSecOps de la chaîne de livraison logicielle — alors même que les synthèses les plus complètes du domaine RAG appellent explicitement à une telle intégration~\cite{gao2024ragsurvey}. C'est précisément dans cet interstice que se positionne le présent travail — entre orchestration multi-agents non sécurisée par conception et sécurisation RAG cantonnée à des mécanismes ponctuels et non gouvernés. Le paradigme AI-Sec ne prétend pas se substituer à ces frameworks d'orchestration ni à ces mécanismes de filtrage : il les complète par une couche de gouvernance transverse, agnostique du framework retenu, seule à même de traiter la sécurité comme une propriété du système dans son ensemble plutôt que d'un composant isolé.
+
+Cet interstice scientifique rejoint une exigence tout aussi concrète : la réalité des environnements professionnels excède largement le besoin d'un simple assistant conversationnel généraliste. Les organisations doivent fréquemment disposer de plusieurs assistants spécialisés, chacun ancré dans un domaine précis — ressources humaines, support informatique, conformité réglementaire, documentation interne, ou encore accompagnement universitaire. Si chacun de ces assistants venait à être développé de manière isolée, les conséquences en seraient prévisibles et coûteuses : duplication des composants, disparité des mécanismes de sécurité, alourdissement de la maintenance et résistance de facto à toute tentative d'industrialisation. C'est pourquoi la mise en place d'une plateforme centralisée — apte à héberger plusieurs chatbots métiers tout en assurant la gouvernance des accès, la protection des données et la traçabilité de chaque traitement — constitue un enjeu qui relève tout à la fois du technique, de l'organisationnel et du stratégique.
+
+C'est dans cette perspective que s'inscrit le présent projet, intitulé \textbf{SecureRAG Hub}. Il s'agit de concevoir et de réaliser une plateforme unifiée de chatbots métiers sécurisés, reposant sur une architecture microservices, une chaîne DevSecOps rigoureuse et des mécanismes de sécurité pilotés par l'intelligence artificielle. L'ambition qui sous-tend cette démarche est de proposer un environnement à la fois extensible et reproductible, au sein duquel plusieurs assistants spécialisés peuvent coexister, chacun doté de son propre domaine métier, de sa base documentaire dédiée, de ses règles d'accès et de ses dispositifs intelligents de contrôle. Dans le cadre de cette étude, deux chatbots servent de preuve de concept : un assistant dédié aux ressources humaines et un assistant orienté support informatique.
+
+La problématique centrale peut se formuler en ces termes : \textbf{comment concevoir une plateforme centralisée hébergeant plusieurs chatbots métiers sécurisés — articulant architecture microservices, orchestration RAG et gouvernance des accès — tout en intégrant nativement des mécanismes de sécurité pilotés par l'IA, et en demeurant extensible, traçable et déployable au sein d'une chaîne DevSecOps ?} Cette question met en lumière l'exigence d'intégrer, au sein d'une solution cohérente et unifiée, des dimensions que l'on traite trop souvent de façon cloisonnée. Elle convoque à la fois l'architecture logicielle distribuée, la recherche vectorielle et la génération assistée par des modèles de langage de grande taille ; mais aussi la sécurité applicative et la protection contre les attaques propres aux systèmes RAG — notamment les injections de prompts et les tentatives d'exfiltration — ainsi que l'automatisation des processus qualité et de déploiement.
+
+L'originalité du projet réside moins dans chacun de ces axes technologiques pris isolément que dans leur convergence, où chacun renforce la portée des autres. L'architecture microservices confère à la plateforme une décomposition en responsabilités clairement délimitées — gouvernance des accès, orchestration des échanges conversationnels, exploitation mutualisée de la base de connaissances, sécurité intelligente —, dont le détail des composants est présenté au chapitre deux. L'approche DevSecOps garantit, quant à elle, l'intégration continue des contrôles de qualité et de sécurité tout au long de la chaîne de livraison, selon une logique de sécurité \emph{by design} plutôt que de contrôle a posteriori ; l'inventaire des outils mobilisés est détaillé au chapitre quatre. Enfin, la dimension \textbf{AI-Sec} introduit une sécurité véritablement pilotée par l'intelligence artificielle, grâce à la combinaison de règles NLP, d'un scoring sémantique par embeddings et d'une évaluation par \textbf{LLM-as-judge} — formant ce que l'on nomme, dans le présent travail, le paradigme AI-Sec à trois niveaux. Ce paradigme ne se réduit pas à une juxtaposition d'outils : il repose sur un modèle en trois strates — lexico-syntaxique, sémantique et délibérative. Leur articulation vise à satisfaire des propriétés de détection complémentaires qu'aucune strate prise isolément ne peut garantir à elle seule : un rappel élevé au niveau lexical, une robustesse aux reformulations au niveau sémantique, et une capacité de jugement contextuel au niveau délibératif. Il se distingue en cela des approches de sécurité cognitive antérieures, le plus souvent mono-strates — filtrage par règles seul, ou classification confiée à un unique modèle. Là où celles-ci opposent une seule ligne de défense, AI-Sec en formalise la composition : un principe de défense en profondeur, transposé au domaine conversationnel.
+
+C'est précisément à cette articulation entre ingénierie logicielle et sécurité cognitive que ce mémoire entend apporter sa contribution, laquelle peut se décliner en trois questions.
+
+Quelle connaissance nouvelle ce travail vise-t-il à produire ? L'implémentation et l'évaluation du paradigme AI-Sec sur deux chatbots aux profils d'usage contrastés visent à établir si une défense en profondeur multi-strate améliore effectivement la robustesse face aux attaques ciblant les systèmes RAG, comparativement à une strate de filtrage unique. Cette hypothèse reste encore peu instrumentée empiriquement dans le contexte spécifique des plateformes multi-chatbots ; les résultats obtenus à l'échelle de ce prototype sont discutés au chapitre cinq.
+
+Quel cadre conceptuel est proposé ? Le paradigme AI-Sec à trois niveaux, formalisé comme modèle générique de composition de mécanismes de détection hétérogènes, indépendant du domaine métier traité et du framework d'orchestration sous-jacent — ce qui le distingue des solutions de sécurisation ad hoc, généralement conçues pour un cas d'usage unique et difficilement transposables.
+
+Quelles en sont les implications théoriques au-delà du prototype ? Elles engagent une reformulation plus générale que la seule architecture décrite ici : traiter la sécurité des systèmes conversationnels non comme un ensemble de contrôles périphériques ajoutés a posteriori — logique dominante des travaux recensés plus haut —, mais comme une propriété architecturale à part entière, au même titre que la disponibilité ou la scalabilité dans la théorie des systèmes distribués. Sous cet angle, le paradigme AI-Sec à trois niveaux ne se limite pas à une architecture de détection : il esquisse un cadre d'analyse des compromis entre rappel, robustesse sémantique et latence décisionnelle. Son esprit — sans s'y assimiler formellement — rappelle les compromis classiquement formalisés entre cohérence, disponibilité et tolérance au partitionnement dans les systèmes distribués. Cette mise en perspective demeure toutefois à confirmer au-delà du périmètre des deux chatbots retenus ici. Le présent mémoire n'a pas l'ambition d'en proposer une preuve formelle, mais d'en documenter une première instanciation reproductible, sur laquelle des travaux ultérieurs pourront s'appuyer. Cette transférabilité ne se limite pas aux deux domaines métiers retenus dans cette étude : la formalisation du paradigme AI-Sec en strates indépendantes du contenu métier permet d'en envisager l'application à des domaines non couverts ici — juridique, financier, médical —, sous réserve d'adapter les règles lexicales et le corpus d'entraînement du scoring sémantique au vocabulaire du domaine considéré.
+
+Sur le plan applicatif, il résulte de ce travail un prototype fonctionnel et documenté, dont la chaîne de déploiement DevSecOps constitue, à elle seule, un artefact reproductible — susceptible d'être audité, répliqué et étendu au-delà du seul périmètre académique de ce mémoire. Les deux réalisations retenues comme démonstrateurs permettent d'évaluer empiriquement la robustesse de l'architecture proposée face à des scénarios d'usage contrastés, et donc d'en éprouver la généricité au-delà d'un cas d'usage unique.
+
+Le choix de ce sujet se justifie pleinement dans le cadre d'un master orienté systèmes d'information et développement intelligent, tant il mobilise des compétences transversales qui traversent l'architecture logicielle, l'intelligence artificielle, la cybersécurité, le déploiement conteneurisé et l'automatisation des chaînes de livraison. Mais au-delà de son intérêt académique, ce projet répond à des préoccupations éminemment concrètes du monde professionnel : sécurisation des données sensibles, maîtrise fine des accès selon les rôles, robustesse face aux attaques visant spécifiquement les systèmes conversationnels, et capacité à reproduire fidèlement un déploiement au sein d'un environnement contrôlé.
+
+L'objectif général de ce mémoire est donc de présenter la conception, la mise en œuvre et l'évaluation de cette plateforme unifiée. Plus précisément, il convient de définir une architecture technique adaptée, de constituer une base documentaire vectorielle mutualisée, d'orchestrer les échanges entre utilisateurs, chatbots et modèles de langage, de développer un composant de sécurité intelligent, puis d'intégrer l'ensemble au sein d'une chaîne DevSecOps aboutissant à un déploiement sur Kubernetes local. La faisabilité et la pertinence de cette approche sont vérifiées à travers la démonstration concrète que constituent les deux chatbots retenus, dont les résultats sont discutés au dernier chapitre de ce mémoire.
+
+Pour y répondre, le mémoire s'articule en cinq chapitres, du cadrage conceptuel à l'expérimentation. Le premier pose le contexte, la problématique et les objectifs ; le deuxième conçoit la solution — architecture microservices et flux de traitement ; le troisième la traduit en choix technologiques et en mise en œuvre ; le quatrième, cœur de l'apport de ce travail, détaille la sécurité et la chaîne DevSecOps ; le cinquième présente déploiement, expérimentation et évaluation. Une conclusion générale referme le mémoire en récapitulant résultats, limites et perspectives.
+
+À travers ce travail, nous cherchons à démontrer qu'une plateforme conversationnelle moderne, modulaire et rigoureusement sécurisée peut réconcilier pertinence métier, gouvernance des accès et sécurité pilotée par l'intelligence artificielle. La cohérence n'y est pas une contrainte que l'on ajoute après coup : c'est le principe qui la fonde, dès l'origine — ce qui en fait une architecture, et non un assemblage.
+
+% ============================================================
+% RÉFÉRENCES À AJOUTER AU FICHIER .bib (clés utilisées ci-dessus)
+% Vérifier chaque référence avant intégration définitive.
+% ============================================================
+%
+% @article{wu2023autogen,
+%   author  = {Wu, Qingyun and Bansal, Gagan and Zhang, Jieyu and Wu, Yiran and Zhang, Shaokun and Zhu, Erkang and Li, Beibin and Jiang, Li and Zhang, Xiaoyun and Wang, Chi},
+%   title   = {AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation Framework},
+%   journal = {arXiv preprint arXiv:2308.08155},
+%   year    = {2023}
+% }
+%
+% @inproceedings{greshake2023promptinjection,
+%   author    = {Greshake, Kai and Abdelnabi, Sahar and Mishra, Shailesh and Endres, Christoph and Holz, Thorsten and Fritz, Mario},
+%   title     = {Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection},
+%   booktitle = {Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)},
+%   pages     = {79--90},
+%   year      = {2023}
+% }
+%
+% @article{gao2024ragsurvey,
+%   author  = {Gao, Yunfan and Xiong, Yun and Gao, Xinyu and Jia, Kangxiang and Pan, Jinliu and Bi, Yuxi and Dai, Yi and Sun, Jiawei and Wang, Meng and Wang, Haofen},
+%   title   = {Retrieval-Augmented Generation for Large Language Models: A Survey},
+%   journal = {arXiv preprint arXiv:2312.10997},
+%   year    = {2024}
+% }
+%
+% @article{cemri2025whyfail,
+%   author  = {Cemri, Mert and others},
+%   title   = {Why Do Multi-Agent LLM Systems Fail?},
+%   journal = {arXiv preprint arXiv:2503.13657},
+%   year    = {2025}
+% }
+%
+% @article{leetiwari2024promptinfection,
+%   author  = {Lee, Donghyun and Tiwari, Mo},
+%   title   = {Prompt Infection: LLM-to-LLM Prompt Injection within Multi-Agent Systems},
+%   journal = {arXiv preprint arXiv:2410.07283},
+%   year    = {2024}
+% }
+%
+% @article{yu2024netsafe,
+%   author  = {Yu, Miao and Wang, Shilong and Zhang, Guibin and Mao, Junyuan and Yin, Chunjiang and Liu, Qijiong and Wen, Qingsong and Wang, Kun and Wang, Yang},
+%   title   = {NetSafe: Exploring the Topological Safety of Multi-Agent Networks},
+%   journal = {arXiv preprint arXiv:2410.15686},
+%   year    = {2024}
+% }
+%
+% @article{yao2025controlnet,
+%   author  = {Yao, Hongwei and Shi, Haoran and Chen, Yidou and Jiang, Yixin and Wang, Cong and Qin, Zhan and Ren, Kui and Chen, Chun},
+%   title   = {ControlNet: A Firewall for RAG-based LLM System},
+%   journal = {arXiv preprint arXiv:2504.09593},
+%   year    = {2025}
+% }
+%
+% @article{lasm2026layered,
+%   title   = {A Systematic Survey of Security Threats and Defenses in LLM-Based AI Agents: A Layered Attack Surface Framework},
+%   journal = {arXiv preprint arXiv:2604.23338},
+%   year    = {2026}
+% }
+% ============================================================
+\printbibliography

@@ -1,0 +1,162 @@
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[left=3cm, right=2cm, top=2cm, bottom=2cm]{geometry} 
+\usepackage{setspace}
+\onehalfspacing 
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{} 
+\fancyhead[L]{\leftmark} 
+\fancyfoot[C]{\thepage} 
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\usepackage{graphicx} 
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs} 
+\usepackage{array}
+\usepackage{float}
+\usepackage{tikz} 
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{listings}
+\usepackage[table]{xcolor}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.96}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{blue}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=4,
+    frame=single,
+    rulecolor=\color{lightgray}
+}
+\lstset{style=mystyle}
+
+\usepackage[backend=biber, style=ieee]{biblatex}
+\addbibresource{references.bib} 
+\usepackage{acronym}
+\usepackage{lettrine} % Pour marquer le début d'un chapitre (lettrine)
+\usepackage[hidelinks, colorlinks=true, linkcolor=black, citecolor=blue, urlcolor=blue]{hyperref}
+%====================================================
+% Packages recommandés pour tableaux modernes
+%====================================================
+% array, booktabs already loaded above
+\usepackage{longtable}
+\usepackage{tabularx}
+% xcolor already loaded above with [table] option
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{pifont}
+\usepackage{enumitem}
+\usepackage{url}
+% hyperref already loaded above
+
+%====================================================
+% Commandes visuelles
+%====================================================
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\newcommand{\pmark}{\ding{115}}
+
+\definecolor{HeaderBlue}{HTML}{1E3A8A}
+\definecolor{LightBlue}{HTML}{EFF6FF}
+\definecolor{LightGreen}{HTML}{ECFDF5}
+\definecolor{LightOrange}{HTML}{FFF7ED}
+\definecolor{LightPurple}{HTML}{F5F3FF}
+\definecolor{LightGray}{HTML}{F8FAFC}
+\definecolor{SoftRed}{HTML}{FEF2F2}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}p{1.8cm}}
+
+%====================================================
+% Tableaux modernes et compacts
+%====================================================
+% Packages already loaded above: array, booktabs, tabularx, longtable, xcolor, makecell, pifont
+\usepackage{ragged2e}
+
+% Colors already defined above: HeaderBlue, LightGreen, LightOrange, LightPurple, LightBlue, SoftRed, LightGray
+
+% Alternative column type with ragged2e (narrower)
+\newcolumntype{Z}{>{\RaggedRight\arraybackslash}X}
+
+\newcommand{\oui}{\cellcolor{LightGreen}Oui}
+\newcommand{\non}{\cellcolor{SoftRed}Non}
+\newcommand{\partiel}{\cellcolor{LightOrange}Partiel}
+\newcommand{\prep}{\cellcolor{LightPurple}Préparé}
+\newcommand{\faible}{\cellcolor{SoftRed}Faible}
+\newcommand{\moyen}{\cellcolor{LightOrange}Moyen}
+\newcommand{\eleve}{\cellcolor{LightGreen}Élevé}
+%====================================================
+% TikZ
+%====================================================
+%====================================================
+% Couleurs SecureRAG
+%====================================================
+
+\definecolor{clrBlue}{HTML}{378ADD}
+\definecolor{clrPurple}{HTML}{7F77DD}
+\definecolor{clrCoral}{HTML}{D85A30}
+\definecolor{clrAmber}{HTML}{BA7517}
+\definecolor{clrTeal}{HTML}{1D9E75}
+\definecolor{clrGray}{HTML}{888780}
+\definecolor{clrGreen}{HTML}{2E8B57}
+
+\definecolor{fillBlue}{HTML}{E6F1FB}
+\definecolor{fillPurple}{HTML}{EEEDFE}
+\definecolor{fillCoral}{HTML}{FAECE7}
+\definecolor{fillAmber}{HTML}{FAEEDA}
+\definecolor{fillTeal}{HTML}{E1F5EE}
+\definecolor{fillGray}{HTML}{F1EFE8}
+\definecolor{fillGreen}{HTML}{E0F2E9}
+% tikz already loaded above
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+
+%====================================================
+% tcolorbox — REQUIS par tous les encadrés du mémoire
+% (Positionnement / Avertissement / Mise à jour / Limite /
+% Valorisation, etc.). Doit être chargé après tikz/pgf (déjà
+% chargés ci-dessus) et avant l'utilisation du premier
+% \begin{tcolorbox}.
+%====================================================
+\usepackage[most]{tcolorbox}
+\tcbuselibrary{breakable}
+% [most] charge déjà 'breakable' ; la ligne ci-dessus est
+% redondante mais explicite si tu remplaces [most] par un
+% chargement plus léger, ex. [skins,breakable].
+
+\usetikzlibrary{
+    positioning,
+    arrows.meta,
+    calc,
+    fit,
+    matrix,
+    backgrounds,
+    shapes.geometric,
+    shapes.misc,
+    decorations.pathreplacing,
+    decorations.markings,
+    shadows.blur
+}
+
+% pgfplots already loaded and configured above

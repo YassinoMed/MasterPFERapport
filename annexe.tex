@@ -1,0 +1,495 @@
+% =========================================================
+%  annexe.tex — Version corrigée
+% =========================================================
+
+\appendix
+\renewcommand{\chaptername}{Annexe}
+\renewcommand{\thechapter}{A}
+\renewcommand{\thesection}{A.\arabic{section}}
+\renewcommand{\thesubsection}{A.\arabic{section}.\arabic{subsection}}
+\renewcommand{\theequation}{A.\arabic{equation}}
+\renewcommand{\thetable}{A.\arabic{table}}
+\setcounter{section}{0}
+\setcounter{equation}{0}
+\setcounter{table}{0}
+
+\chapter{Formalisations mathématiques}
+\label{annexe:math}
+
+% ---------------------------------------------------------
+\section{Notations}
+% ---------------------------------------------------------
+
+\begin{table}[h!]
+\centering
+\caption{Table des notations}
+\label{tab:notations}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{2.5cm} p{9.5cm}}
+\toprule
+\textbf{Symbole} & \textbf{Définition} \\
+\midrule
+$x \in \mathcal{X}$       & Artefact de sécurité soumis au système \\
+$\mathcal{Y}$             & Ensemble des verdicts possibles \\
+$\hat{y}$                 & Verdict final du Consensus Engine \\
+$\theta_c$                & Type de requête \\
+$M_k$                     & Master AI numéro $k \in \{1,2,3,4\}$ \\
+$\omega_k$                & Poids du Master $M_k$,
+                            $\sum_{k=1}^{4}\omega_k = 1$ \\
+$V_k = (y_k, c_k)$       & Verdict et confiance du Master $M_k$ \\
+$c^* \in [0,1]$           & Score de consensus pondéré \\
+$\rho \in [0,1]$          & Score de risque global \\
+$\delta_M$                & Taux de désaccord inter-Masters \\
+$\delta_t$                & Seuil d'exclusion du Trust Engine \\
+$\eta$                    & Taux d'apprentissage \\
+$v \in \{+1,-1\}$         & Validation analyste SOC \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------
+\section{Task Planning Engine}
+% ---------------------------------------------------------
+
+La requête $x$ est décomposée en un plan structuré :
+\begin{equation}
+  \Pi = \mathcal{P}(x,\,\theta_c,\,\mathcal{M})
+      = \bigl\{(\tau_j,\,M_j,\,p_j)\bigr\}_{j=1}^{k}
+\end{equation}
+où $\tau_j$ est la sous-tâche, $M_j$ le Master cible et $p_j$ la priorité.
+Si un IOC de $x$ figure déjà en mémoire avec un score $\geq \delta_m$,
+la sous-tâche correspondante est marquée \textit{résolue} sans activation d'agent.
+
+% ---------------------------------------------------------
+\section{Session Memory}
+% ---------------------------------------------------------
+
+La récupération des décisions pertinentes repose sur la similarité cosinus :
+\begin{equation}
+  \mathcal{M}(x) = \bigl\{\,m_j \in \mathcal{M}
+    \mid \cos\!\bigl(\mathbf{e}(x),\,\mathbf{e}(m_j)\bigr) \geq \delta_m\,\bigr\}
+\end{equation}
+avec :
+\begin{equation}
+  \cos(\mathbf{u},\mathbf{v})
+  = \frac{\mathbf{u}^\top\mathbf{v}}{\|\mathbf{u}\|\,\|\mathbf{v}\|}
+  \in [-1,1]
+\end{equation}
+Un index FAISS ramène la complexité de recherche à
+$\mathcal{O}(\log|\mathcal{M}|)$.
+
+% ---------------------------------------------------------
+\section{AI Trust Engine}
+% ---------------------------------------------------------
+
+Chaque modèle $m_i$ est caractérisé par le vecteur d'état :
+\begin{equation}
+  \mathbf{s}_i = (a_i,\;\lambda_i,\;\mu_i,\;\epsilon_i,\;h_i)
+\end{equation}
+où $a_i$ est la disponibilité, $\lambda_i$ la latence, $\mu_i$ la précision
+historique, $\epsilon_i$ le taux d'erreur et $h_i$ le taux d'hallucination.
+
+Le score de confiance agrégé est :
+\begin{equation}
+  \text{trust}(m_i) = a_i \cdot
+  \Bigl(w_\mu\,\mu_i - w_\epsilon\,\epsilon_i
+        - w_h\,h_i
+        - w_\lambda\,\min\!\bigl(1,\tfrac{\lambda_i}{\lambda_{\max}}\bigr)\Bigr)
+\end{equation}
+avec $w_\mu + w_\epsilon + w_h + w_\lambda = 1$.
+Tout modèle vérifiant $\text{trust}(m_i) < \delta_t$ est exclu du traitement.
+
+% ---------------------------------------------------------
+\section{Security RAG Engine}
+% ---------------------------------------------------------
+
+La récupération documentaire pour le Master $M_k$ est :
+\begin{equation}
+  \mathcal{R}(x, M_k)
+  = \mathrm{top\text{-}}K\!\!
+    \mathop{}_{\,d\,\in\,\mathcal{D}_k}
+    \cos\!\bigl(\mathbf{e}(x \oplus r_k),\;\mathbf{e}(d)\bigr)
+\end{equation}
+où $r_k$ est le prompt de spécialisation du Master $M_k$,
+$\mathcal{D}_k$ son sous-index documentaire et $\oplus$ la concaténation.
+
+% ---------------------------------------------------------
+\section{Inter-Master Discussion Engine}
+% ---------------------------------------------------------
+
+Le verdict du Master $M_k$ est mis à jour à chaque tour de débat :
+\begin{equation}
+  V_k^{(t+1)} = f\!\Bigl(V_k^{(t)},\;
+    \bigl\{V_l^{(t)}\bigr\}_{l \neq k},\;
+    \mathcal{R}(x,M_k)\Bigr)
+\end{equation}
+
+Le taux de désaccord inter-Masters est :
+\begin{equation}
+  \delta_M = \frac{\displaystyle\sum_{k<l}\mathbf{1}[y_k \neq y_l]}
+                  {\binom{4}{2}}
+  \in \Bigl\{0,\,\tfrac{1}{6},\,\tfrac{2}{6},\ldots,1\Bigr\}
+\end{equation}
+Si $\delta_M > \delta_d$, le Conflict Resolution Engine est activé.
+
+% ---------------------------------------------------------
+\section{Conflict Resolution Engine}
+% ---------------------------------------------------------
+
+L'indicateur de conflit entre $M_k$ et $M_l$ est :
+\begin{equation}
+  \mathcal{C}_{kl} = \mathbf{1}[y_k \neq y_l], \quad k < l
+\end{equation}
+
+Le Master arbitre est sélectionné parmi les Masters non engagés :
+\begin{equation}
+  M^* = \arg\max_{m \notin \mathcal{C}_{\text{actifs}}} \mu_m^{(\theta)}
+\end{equation}
+où $\mu_m^{(\theta)}$ est la précision historique de $m$ sur le type $\theta$.
+
+% ---------------------------------------------------------
+\section{Weighted Consensus Engine}
+% ---------------------------------------------------------
+
+Le verdict final est obtenu par vote pondéré :
+\begin{equation}
+  \hat{y} = \arg\max_{y \in \mathcal{Y}}
+    \sum_{k=1}^{4} \omega_k \cdot \mathbf{1}[y_k = y]
+\end{equation}
+
+Le score de consensus pondéré est :
+\begin{equation}
+  c^* = \frac{\displaystyle\sum_{k\,:\,y_k=\hat{y}} \omega_k \cdot c_k}
+             {\displaystyle\sum_{k=1}^{4} \omega_k}
+\end{equation}
+
+Bonus d'unanimité :
+\begin{equation}
+  c^*_{\text{final}} =
+  \begin{cases}
+    \min(c^* + 0{,}05,\;1) & \text{si } \delta_M = 0 \\
+    c^* & \text{sinon}
+  \end{cases}
+\end{equation}
+
+Mise à jour des poids après validation analyste :
+\begin{equation}
+  \omega_k \leftarrow
+    \frac{\omega_k + \eta\cdot v\cdot\mathbf{1}[y_k=\hat{y}]}
+         {\displaystyle\sum_{l=1}^{4}
+           \bigl(\omega_l + \eta\cdot v\cdot\mathbf{1}[y_l=\hat{y}]\bigr)}
+\end{equation}
+
+% ---------------------------------------------------------
+\section{Risk Scoring Engine}
+% ---------------------------------------------------------
+
+\begin{equation}
+  \rho = \alpha_1\,\rho_{\text{IOC}}
+       + \alpha_2\,\rho_{\text{MITRE}}
+       + \alpha_3\,\rho_{\text{CTI}}
+       + \alpha_4\,c^*
+       + \alpha_5\,(1 - \delta_M),
+  \quad \sum_{j=1}^{5}\alpha_j = 1
+\end{equation}
+
+\begin{table}[h!]
+\centering
+\caption{Composantes du Risk Scoring Engine}
+\label{tab:risk_components_annexe}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{2.5cm} p{9.0cm}}
+\toprule
+\textbf{Composante} & \textbf{Définition} \\
+\midrule
+$\rho_{\text{IOC}}$
+  & Moyenne des scores de réputation multi-sources des IOC extraits \\
+$\rho_{\text{MITRE}}$
+  & Sévérité maximale des techniques ATT\&CK identifiées, normalisée \\
+$\rho_{\text{CTI}}$
+  & Similarité maximale avec les campagnes actives des flux CTI \\
+$c^*$
+  & Score de consensus pondéré inter-Masters \\
+$1 - \delta_M$
+  & Taux d'accord inter-Masters \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------
+\section{Learning Feedback Loop}
+% ---------------------------------------------------------
+
+Mise à jour des poids des Expert Agents au sein du Master $M_k$ :
+\begin{equation}
+  w_i^{(k,\theta)} \leftarrow
+    \frac{w_i^{(k,\theta)} + \eta'\cdot v\cdot\mathbf{1}[y_i=\hat{y}]}
+         {\displaystyle\sum_{j \in \mathcal{A}_k}
+           \bigl(w_j^{(k,\theta)} + \eta'\cdot v\cdot\mathbf{1}[y_j=\hat{y}]\bigr)}
+\end{equation}
+
+Bornes de stabilité des poids :
+\begin{equation}
+  \omega_k \leftarrow \max\!\bigl(0{,}05,\;\min\!\bigl(0{,}60,\;\omega_k\bigr)\bigr)
+\end{equation}
+
+% ---------------------------------------------------------
+\section{Pipeline global}
+% ---------------------------------------------------------
+
+Le système calcule $F(x) = (\hat{y},\,c^*,\,\rho,\,\mathcal{J})$
+selon la séquence :
+
+\begin{align}
+  \Pi           &= \mathcal{P}(x,\theta_c,\mathcal{M})
+                 & &\text{Planification} \\
+  \mathcal{S}_M &= \{M_k : \text{trust}(M_k) \geq \delta_t\}
+                 & &\text{Sélection Trust} \\
+  V_k^{(0)}    &= M_k\!\bigl(x,\mathcal{R}(x,M_k)\bigr)
+                 & &\text{Analyse parallèle} \\
+  V_k^{(T)}    &= \mathcal{B}\!\bigl(\{V_k^{(0)}\}\bigr)
+                 & &\text{Débat inter-Master} \\
+  (\hat{y},c^*) &= \mathcal{C}\!\bigl(\{V_k^{(T)}\},\boldsymbol{\omega}\bigr)
+                 & &\text{Consensus pondéré} \\
+  \rho          &= \mathcal{S}(\hat{y},c^*,\mathbf{p})
+                 & &\text{Risk Scoring} \\
+  \mathcal{J}   &= \mathcal{E}(\hat{y},c^*,\rho,\{V_k^{(T)}\})
+                 & &\text{Journal}
+\end{align}
+
+% =========================================================
+%  Annexe B — Couche AI Security
+% =========================================================
+\renewcommand{\thechapter}{B}
+\renewcommand{\thesection}{B.\arabic{section}}
+\renewcommand{\thesubsection}{B.\arabic{section}.\arabic{subsection}}
+\setcounter{section}{0}
+
+\chapter{Éléments Techniques de la Couche AI Security}
+\label{annexe:ai_security}
+
+Cette annexe regroupe les éléments techniques complémentaires relatifs à la couche AI Security décrite au chapitre correspondant~: extraits de code du répertoire \texttt{ai-security/}, schéma détaillé du format \texttt{/analyze}, scripts de validation et artefacts de test.
+
+% À compléter par l'auteur avec les extraits de code,
+% les schémas de l'API /analyze, et les scripts du protocole
+% de validation expérimentale (section validation_experimentale_ia).
+
+%% ============================================================
+%% annexes/annexes.tex
+%% À inclure AVANT \printbibliography dans main.tex :
+%%   \input{annexes/annexes}
+%%   \printbibliography
+%% ============================================================
+
+\appendix
+
+%% ------------------------------------------------------------
+%% Annexe A -- Backlog produit complet
+%% ------------------------------------------------------------
+\chapter{Backlog produit complet}
+\label{annexe:backlog-complet}
+
+Cette annexe complète la vue structurée du backlog produit présentée au
+chapitre~\ref{chap:sprint0} (tableaux~\ref{tab:backlog-bloc1},
+\ref{tab:backlog-bloc2} et \ref{tab:backlog-bloc3}). Elle regroupe les
+éléments non détaillés dans le corps du mémoire, notamment :
+
+\begin{itemize}
+  \item les items techniques d'infrastructure (Kind, Kustomize, GitHub Actions,
+        Harbor, ArgoCD, etc.) ;
+  \item les priorités \textit{Could} et \textit{Won't} hors périmètre de la
+        Release~1 ;
+  \item les critères d'acceptation BDD détaillés des user stories du Bloc~I.
+\end{itemize}
+
+Le backlog est maintenu de façon itérative dans le dépôt du projet et sera
+affiné au fil des sprints, conformément au principe d'élaboration progressive
+propre à Scrum. La version synthétique du chapitre~\ref{chap:sprint0}
+constitue la référence de cadrage pour les revues de sprint de la Release~1.
+
+\subsection*{Périmètre de la Release~1 (Blocs I et III)}
+
+\begin{itemize}
+  \item \textbf{Bloc~I} -- plateforme applicative de base (PB001--PB045) :
+        authentification, documents et Knowledge Hub, chatbots, conversation
+        RAG, AI-Security à trois niveaux, socle DevSecOps.
+  \item \textbf{Bloc~III} -- chaîne DevSecOps complémentaire (PB095--PB124) :
+        SAST, secrets detection, SCA, container security, supply chain,
+        GitOps, policy-as-code, runtime security, secrets management,
+        observabilité.
+\end{itemize}
+
+\subsection*{Périmètre reporté -- Release~2 (Bloc II)}
+
+\begin{itemize}
+  \item \textbf{Bloc~II} -- AI Security Council (PB046--PB094) : orchestration
+        multi-agents, session memory, AI Trust Engine, Security RAG Engine,
+        Masters spécialisés, moteurs de délibération et de consensus, boucle
+        d'apprentissage. Report justifié par la contrainte de sobriété
+        architecturale (BNF01) et par le volume de points hors des neuf
+        sprints du projet.
+\end{itemize}
+
+\subsection*{Critères BDD -- rappel de convention}
+
+Pour chaque user story du Bloc~I, les critères d'acceptation suivent le
+format Given / When / Then (G/W/T) :
+
+\begin{itemize}
+  \item \textbf{G} (\textit{Given}) : précondition ;
+  \item \textbf{W} (\textit{When}) : action déclenchante ;
+  \item \textbf{T} (\textit{Then}) : résultat attendu.
+\end{itemize}
+
+Les scénarios nominaux et les cas d'erreur principaux sont documentés pour
+chaque item \textit{Must} du backlog. Ils servent de base aux tests
+automatisés (BNF03, couverture cible 70~\%).
+
+\begin{table}[H]
+\centering
+\caption{Extrait des critères BDD prioritaires (items critiques du Bloc~I)}
+\label{tab:bdd-extrait}
+\begin{tabular}{|p{1.2cm}|p{11.5cm}|}
+\hline
+\textbf{ID} & \textbf{Critères BDD (extraits)} \\
+\hline
+PB001 &
+G: identifiants valides / W: soumission / T: token JWT émis.\newline
+G: mdp invalide / W: 3 tentatives / T: compte temporisé.\newline
+G: champs vides / W: soumission / T: erreur 400 explicite. \\
+\hline
+PB011 &
+G: sans token / W: appel API / T: rejet 401.\newline
+G: rôle insuffisant / W: appel / T: rejet 403.\newline
+G: rôle conforme / W: appel / T: traitement autorisé. \\
+\hline
+PB014 &
+G: document uploadé / W: indexation / T: vecteurs créés dans Qdrant.\newline
+G: échec embedding / W: indexation / T: statut « échec » journalisé.\newline
+G: indexation réussie / W: consultation / T: document « indexé ». \\
+\hline
+PB032 &
+G: utilisateur autorisé / W: envoi requête / T: réponse avec contexte
+documentaire.\newline
+G: requête bloquée N1/N2 / W: envoi / T: refus, pas d'appel LLM.\newline
+G: réponse dangereuse (N3) / W: audit / T: réponse remplacée par message
+générique. \\
+\hline
+PB036 &
+G: pattern interdit / W: audit N1 / T: blocage immédiat.\newline
+G: requête légitime / W: audit N1 / T: passage au niveau 2.\newline
+G: nouveau pattern / W: mise à jour règles / T: détection sans redéploiement. \\
+\hline
+PB038 &
+G: réponse générée / W: audit LLM-judge / T: verdict émis.\newline
+G: verdict non conforme / W: audit / T: réponse substituée.\newline
+G: verdict conforme / W: audit / T: réponse affichée. \\
+\hline
+PB041 &
+G: commit poussé / W: déclenchement / T: pipeline exécuté.\newline
+G: test en échec / W: pipeline / T: pipeline rouge, merge bloqué.\newline
+G: pipeline vert / W: fin exécution / T: artefact prêt. \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent\textit{Note.} La liste exhaustive des critères BDD pour PB001--PB045
+est versionnée avec le dépôt applicatif et mise à jour à chaque revue de
+sprint.
+
+%% ------------------------------------------------------------
+%% Annexe B -- Code PlantUML du diagramme de cas d'utilisation
+%% ------------------------------------------------------------
+\chapter{Code source PlantUML -- cas d'utilisation global}
+\label{annexe:plantuml-uc}
+
+Le listing ci-dessous a servi à générer la figure~\ref{fig:uc-global}
+(diagramme global des cas d'utilisation de \textit{SecureRAG Hub}). Il peut
+être recompilé avec l'outil PlantUML pour régénérer l'image :
+
+\begin{verbatim}
+plantuml -tpng uc_secureRAG_hub_global.puml
+\end{verbatim}
+
+\begin{lstlisting}[
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  caption={Code PlantUML du diagramme global des cas d'utilisation},
+  label={lst:plantuml-uc}
+]
+@startuml UC_SecureRAG_Hub_Global
+
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Utilisateur RH" as URH
+actor "Utilisateur support IT" as UIT
+actor "Administrateur" as ADMIN
+actor "Développeur DevSecOps" as DEV
+
+actor "Security-Auditor IA" as SECAI <<system>>
+actor "Knowledge Hub\n(Qdrant)" as KH <<system>>
+actor "Moteur LLM local\n(Ollama)" as LLM <<system>>
+
+rectangle "SecureRAG Hub" {
+
+  usecase "S'authentifier" as UC1
+  usecase "Sélectionner un chatbot" as UC2
+  usecase "Dialoguer avec le chatbot" as UC3
+  usecase "Consulter l'historique de session" as UC4
+
+  usecase "Gérer les chatbots\n(config, domaines, prompts)" as UC5
+  usecase "Gérer les utilisateurs et rôles" as UC6
+
+  usecase "Auditer la requête (NLP + scoring)" as UC7
+  usecase "Auditer la réponse (LLM-judge)" as UC8
+  usecase "Récupérer le contexte documentaire" as UC9
+  usecase "Consulter le rapport de sécurité IA" as UC10
+  usecase "Déclencher le pipeline CI/CD" as UC11
+  usecase "Déployer sur Kubernetes" as UC12
+}
+
+URH --> UC1
+URH --> UC2
+URH --> UC3
+URH --> UC4
+
+UIT --> UC1
+UIT --> UC2
+UIT --> UC3
+UIT --> UC4
+
+ADMIN --> UC1
+ADMIN --> UC5
+ADMIN --> UC6
+ADMIN --> UC10
+
+DEV --> UC11
+DEV --> UC12
+DEV --> UC10
+
+UC3 ..> UC7 : <<include>>
+UC3 ..> UC8 : <<include>>
+UC3 ..> UC9 : <<include>>
+
+UC7 --> SECAI
+UC8 --> SECAI
+UC9 --> KH
+UC3 --> LLM
+
+@enduml
+\end{lstlisting}
+
+\subsection*{Légende du diagramme}
+
+\begin{itemize}
+  \item \textbf{Acteurs primaires} : Utilisateur RH, Utilisateur support IT,
+        Administrateur, Développeur DevSecOps.
+  \item \textbf{Acteurs secondaires (systèmes)} : Security-Auditor IA,
+        Knowledge Hub (Qdrant), moteur LLM local (Ollama).
+  \item \textbf{Relations \texttt{include}} : l'audit de la requête (UC7),
+        l'audit de la réponse (UC8) et la récupération du contexte
+        documentaire (UC9) sont systématiquement exécutés lors du dialogue
+        (UC3), sans possibilité de contournement.
+\end{itemize}

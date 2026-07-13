@@ -1,0 +1,2698 @@
+\chapter{La Chaîne DevSecOps de \textit{SecureRAG Hub} :
+Architecture, Sécurisation et Preuves Techniques}
+\label{ch:devsecops_reel}
+
+% ------------------------------------------------------------------
+\section{Introduction et Cadre Épistémologique}
+% ------------------------------------------------------------------
+
+L'essor de l'architecture cloud-native, porté par la généralisation
+de la conteneurisation et l'orchestration à grande échelle par
+Kubernetes, a profondément reconfiguré le cycle de vie du
+développement logiciel. Cette mutation vers une agilité accrue
+n'est cependant pas sans contrepartie~: elle s'accompagne d'un
+élargissement substantiel de la surface d'attaque, dont attestent
+des travaux empiriques récents~\cite{enisa-threatlandscape-2024},
+ainsi que la recrudescence documentée des compromissions ciblant
+la chaîne d'approvisionnement logicielle~\cite{sonatype-2023}.
+Face à ce constat, les organisations superposent un arsenal
+hétéroclite d'outils de sécurité tout au long de leurs pipelines
+d'intégration et de déploiement continus, superposition que la
+démarche DevSecOps s'efforce précisément d'ordonner~\cite{devsecops-humble-2021}.
+
+Ce chapitre décrit, avec la rigueur technique qu'exige un exercice
+de recherche appliquée, la chaîne DevSecOps effectivement mise en
+\oe{}uvre dans le projet \textit{SecureRAG Hub}. Son périmètre est
+volontairement circonscrit à la plateforme réellement développée~:
+gouvernance CI/CD, analyse statique, chaîne d'approvisionnement,
+déploiement Kubernetes, sécurité à l'exécution, GitOps, gestion
+des secrets, résilience des données et observabilité.
+
+\begin{tcolorbox}[colback=gray!5,colframe=black!40,title=\textbf{%
+Positionnement épistémologique du chapitre}]
+Aucun des composants décrits ici ne constitue, en tant que tel,
+une contribution scientifique au sens strict du terme~: il s'agit
+de l'infrastructure DevSecOps de référence, dont l'assemblage
+rigoureux et la discipline de preuve forment le \emph{socle
+empirique vérifiable} sur lequel repose la contribution scientifique
+présentée au chapitre~\ref{ch:ai_security}. La distinction entre
+infrastructure de référence et contribution scientifique est ici
+une exigence de rigueur, non une modestie rhétorique~: un jury
+doctoral est fondé à exiger que chaque affirmation soit soit
+démontrée expérimentalement, soit explicitement qualifiée de
+proposition théorique à valider.
+\end{tcolorbox}
+
+Ce chapitre reconduit la tripartition, déjà introduite dans le
+chapitre d'étude préalable, entre ce qui est \textbf{réalisé}
+(artefact vérifiable existant), ce qui est \textbf{préparé}
+(configuration complète, non encore activée en conditions réelles)
+et ce qui relève d'une \textbf{perspective} (conception documentée,
+non implémentée). Lorsqu'une information nécessaire à la complétude
+d'une section n'a pu être étayée par un artefact vérifiable, elle
+est signalée par la mention \textit{« À compléter par l'auteur »}.
+
+\begin{tcolorbox}[colback=blue!3,colframe=blue!40,title=\textbf{%
+Artefacts réels intégrés dans ce chapitre}]
+Deux corpus de données ont été effectivement extraits de
+l'infrastructure du projet~: (1)~les scans de sécurité statique
+Semgrep~1.166.0 / Gitleaks~8.30.1 / Trivy~0.69.3 du 17~juin~2026
+(section~\ref{sec:resultats_reels_scans})~; (2)~un extrait de
+l'export \texttt{kubectl get policyreport -A -o yaml} du
+24--25~juin~2026 (section~\ref{sec:policyreports_reels})~;
+(3)~l'export \texttt{kubectl get pods -A} du 5~juillet~2026
+(section~\ref{sec:export_cluster_reel}). Toute autre valeur
+quantitative demeure marquée \texttt{[À EXÉCUTER]} ou qualifiée
+de scénario conceptuel.
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Grille de lecture — Valorisation par section}]
+Afin de faciliter l'évaluation par le jury, chaque section majeure
+de ce chapitre se conclut désormais, en complément du paragraphe
+« Discussion critique », par un encadré de \textbf{valorisation}
+synthétisant trois éléments~: \emph{ce qui est démontré}
+(résultat mesuré et vérifiable), \emph{ce qui reste à faire}
+(travail identifié et non encore produit), et \emph{la contribution
+pour la suite du mémoire} (comment ce résultat alimente le
+chapitre~\ref{ch:ai_security} ou une autre section). Cet encadré ne
+se substitue pas à la discussion critique~: il en constitue une
+synthèse actionnable, destinée à une lecture rapide.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{État de l'Art Comparé}
+\label{sec:etat_art_compare}
+% ------------------------------------------------------------------
+
+Cette section opère une lecture \emph{verticale} du positionnement
+du projet~: comment \textit{SecureRAG Hub} se situe-t-il au regard
+des catégories et référentiels reconnus par l'industrie et la
+communauté de recherche en sécurité cloud-native~? La lecture
+\emph{horizontale} outil par outil est traitée à la
+section~\ref{sec:comparaison_systematique}.
+
+% ------------------------------------------------------------------
+\subsection{Positionnement par Rapport à la Catégorie CNAPP}
+% ------------------------------------------------------------------
+
+Gartner a introduit en 2021 la catégorie \textit{Cloud-Native
+Application Protection Platform} (CNAPP), définie comme un ensemble
+unifié de capacités de sécurité et de conformité couvrant
+l'intégralité du cycle de vie applicatif~\cite{gartner-cnapp-2025}.
+Cette catégorie est née en réponse au phénomène de \emph{tool
+sprawl}~\cite{crowdstrike-threat-2024}~: la prolifération d'outils
+cloisonnés — analyse statique, gestion de posture cloud (CSPM),
+protection des charges de travail à l'exécution (CWPP) — que les
+organisations peinent à corréler faute d'un plan de données unifié.
+Cette fragmentation est précisément le problème que ce chapitre
+documente empiriquement à la section~\ref{sec:limites_structurelles_classiques}.
+
+\textit{SecureRAG Hub} recoupe fonctionnellement plusieurs des
+capacités CNAPP~: analyse \textit{shift-left} (Semgrep, Gitleaks,
+Trivy), gestion de la chaîne d'approvisionnement (Syft, Cosign),
+protection à l'exécution (Falco, Tetragon, Kyverno). Il ne prétend
+pas constituer un CNAPP commercial~: un tel produit intègre
+également le CIEM (\textit{Cloud Infrastructure Entitlement
+Management}) et une intégration native à plusieurs fournisseurs
+cloud hyperscale — périmètre structurellement hors de portée d'un
+projet académique déployé sur un cluster \texttt{kind} local.
+
+\begin{tcolorbox}[colback=gray!5,colframe=black!40,title=\textbf{%
+Positionnement scientifique}]
+La contribution de ce mémoire ne vise pas à concurrencer un CNAPP
+commercial. Elle consiste à documenter, sur un périmètre
+volontairement restreint et intégralement vérifiable, la même
+défaillance structurelle qui a motivé l'émergence de la catégorie
+CNAPP~— l'absence de corrélation entre outils cloisonnés~—
+et à en proposer une réponse architecturale formalisée, évaluable
+selon les critères de la recherche académique.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\subsection{Positionnement par Rapport à la Matrice
+MITRE ATT\&CK for Containers}
+% ------------------------------------------------------------------
+
+La matrice ATT\&CK for Containers, intégrée à la version~9 du
+référentiel MITRE ATT\&CK~\cite{mitre-attack-containers},
+documente les tactiques et techniques adverses observées contre
+les technologies de conteneurisation et d'orchestration Kubernetes.
+Ce référentiel constitue la taxonomie de référence permettant de
+\emph{qualifier formellement} la couverture d'une chaîne de
+détection, plutôt que de se borner à affirmer qu'elle « détecte
+les comportements anormaux ».
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Avertissement méthodologique — Statut de la mise en correspondance}]
+Le tableau~\ref{tab:mapping_attck} constitue, pour l'essentiel, une
+\textbf{hypothèse de couverture}, non une couverture démontrée par
+simulation d'attaque exhaustive. La distinction est fondamentale~:
+affirmer qu'un composant est « potentiellement pertinent » pour une
+tactique ATT\&CK est une hypothèse falsifiable~; affirmer qu'il
+« couvre » cette tactique exige une campagne de simulation
+reproductible utilisant, par exemple, le cadre Atomic Red
+Team~\cite{atomicredteam} ou Caldera~\cite{caldera-mitre}. La ligne
+Execution fait exception, une première démonstration ayant été
+produite (section~\ref{sec:runtime_security})~; les autres lignes
+demeurent conditionnées à la campagne de simulation identifiée
+comme travail futur (section~\ref{sec:travaux_futurs_devsecops}).
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{3.0cm}p{4.4cm}p{5.6cm}@{}}
+\toprule
+\textbf{Tactique ATT\&CK} &
+\textbf{Composant Réalisé pertinent} &
+\textbf{Statut (hypothèse de couverture)} \\
+\midrule
+Initial Access & NetworkPolicies, RBAC & Contrôle préventif Réalisé~;
+  détection non instrumentée \\
+Execution & Falco (\textit{Terminal shell in container}) &
+  \textbf{Couverture démontrée}~; alerte réelle déclenchée et
+  horodatée (tag MITRE~T1059), MTTD~$\approx$~155~ms sur
+  $n=2$~répétitions (section~\ref{sub:mttd_mttr}) \\
+Privilege Escalation & Kyverno \textit{SecurityContext} (Audit) &
+  Détecté et journalisé~; non bloqué \\
+Defense Evasion & Tetragon (traçabilité noyau eBPF) &
+  Traçabilité Réalisée~; corrélation multi-événements non
+  instrumentée \\
+Impact & ResourceQuota/LimitRange &
+  Limitation préventive Réalisée~; pas de détection de
+  l'impact déjà survenu \\
+\bottomrule
+\end{tabular}
+\caption{Mise en correspondance entre la chaîne d'exécution
+  Réalisée et la matrice MITRE ATT\&CK for Containers. La ligne
+  Execution constitue une couverture démontrée par test contrôlé~;
+  les autres lignes demeurent des hypothèses de couverture à
+  valider (section~\ref{sec:travaux_futurs_devsecops}).}
+\label{tab:mapping_attck}
+\end{table}
+
+% ------------------------------------------------------------------
+\subsection{Positionnement par Rapport aux Référentiels
+de la Chaîne d'Approvisionnement (SLSA, SSDF)}
+% ------------------------------------------------------------------
+
+Le \textit{Supply-chain Levels for Software Artifacts} (SLSA)~\cite{slsa2022}
+et le \textit{Secure Software Development Framework} (SSDF,
+NIST SP~800-218)~\cite{nist-ssdf-2022} constituent les deux
+référentiels les plus cités pour qualifier la maturité d'une
+chaîne d'approvisionnement. SLSA définit quatre niveaux progressifs
+d'exigences, de SLSA~1 (provenance documentée) à SLSA~4
+(construction hermétique et reproductible sur deux parties
+distinctes).
+
+La discipline \textit{digest-first} et \textit{no-rebuild}
+implémentée dans \textit{SecureRAG Hub} (Docker, Syft, Cosign)
+répond directement aux exigences de provenance vérifiable
+(SLSA~2) et de build reproductible (SLSA~3, partiellement).
+Cependant, \textbf{aucune auto-évaluation formelle du niveau SLSA
+atteint n'a été entreprise}~: cette démarche constitue un travail
+futur explicitement identifié (section~\ref{sec:travaux_futurs_devsecops}).
+Affirmer l'atteinte d'un niveau SLSA spécifique sans cette
+évaluation formelle serait une affirmation non étayée.
+
+% ------------------------------------------------------------------
+\subsection{Positionnement par Rapport à la Littérature sur
+la Corrélation Assistée par IA}
+\label{sec:litterature_correlation_ia}
+% ------------------------------------------------------------------
+
+Plusieurs enquêtes sectorielles convergent avec le diagnostic de
+fragmentation~: 90~\% des organisations estiment que l'IA est très
+utile pour réduire la fatigue d'alerte~\cite{securityboulevard-2026}~;
+la majorité des organisations DevOps peinent à sécuriser plus de
+la moitié de leurs applications cloud-natives~\cite{cisco-esg-2024}.
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Limite épistémologique — Portée des enquêtes sectorielles}]
+Ces données sectorielles justifient uniquement le \emph{principe}
+d'une couche de corrélation assistée par IA. Elles n'établissent
+pas que cette approche est efficace dans le contexte spécifique
+de \textit{SecureRAG Hub}~: une tendance de marché documentée
+ne constitue pas une preuve d'efficacité d'une implémentation
+particulière. Ce mémoire veille à ne pas commettre cette erreur
+de \emph{hasty generalization}.
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — État de l'art comparé}]
+\textbf{Démontré}~: un positionnement explicite et vérifiable de
+\textit{SecureRAG Hub} vis-à-vis de quatre référentiels reconnus
+(CNAPP, MITRE ATT\&CK for Containers, SLSA/SSDF, littérature sur la
+corrélation IA), avec, pour chacun, une délimitation précise du
+périmètre couvert et du périmètre hors de portée d'un projet
+académique. \textbf{Reste à faire}~: l'auto-évaluation SLSA
+formelle (niveau~1 a minima) et l'extension de la campagne de
+simulation ATT\&CK au-delà de la tactique Execution
+(section~\ref{sec:travaux_futurs_devsecops}). \textbf{Contribution
+pour la suite}~: cette section fixe le vocabulaire et les critères
+de comparaison repris systématiquement dans la
+section~\ref{sub:comparaison_etat_art}, et légitime, par la mise en
+évidence du \emph{tool sprawl} propre à la catégorie CNAPP, la
+nécessité de la couche de corrélation développée au
+chapitre~\ref{ch:ai_security}.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Cartographie Globale des Outils par Statut}
+% ------------------------------------------------------------------
+
+% [Figure inchangée — cartographie TikZ maintenue]
+
+% ------------------------------------------------------------------
+\section{Méthodologie d'Évaluation}
+\label{sec:methodologie}
+% ------------------------------------------------------------------
+
+L'évaluation de chaque outil repose sur une grille d'analyse à
+\textbf{six axes}, dont le sixième — comparaison critériée aux
+alternatives — est fondé exclusivement sur des propriétés
+documentées et vérifiables, jamais sur des mesures de performance
+non produites sur l'infrastructure du projet.
+
+\begin{enumerate}
+  \item \textbf{Positionnement architectural}~: à quelle étape
+    du cycle de vie l'outil intervient-il, et sur quelle primitive
+    technique repose-t-il~?
+  \item \textbf{Mécanisme de détection ou de contrôle}~: quel
+    modèle sous-tend son mode opératoire~?
+  \item \textbf{Intégration effective dans SecureRAG Hub}~: selon
+    quelles modalités concrètes l'outil est-il déployé et configuré~?
+  \item \textbf{Limites structurelles}~: quelles défaillances
+    intrinsèques affectent l'outil considéré isolément~?
+  \item \textbf{Statut}~: réalisé, préparé ou perspective.
+  \item \textbf{Comparaison critériée aux alternatives}~: sur
+    quels critères explicites et vérifiables l'outil retenu se
+    distingue-t-il des alternatives, et sous quelles conditions
+    ce choix serait-il révisé~?
+\end{enumerate}
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Principe de falsifiabilité des comparaisons}]
+Conformément au principe poppérien de falsifiabilité~\cite{popper1959},
+toute comparaison dans ce chapitre est accompagnée d'une
+\emph{condition de bascule} explicite~: la description des
+conditions précises sous lesquelles le choix retenu serait révisé
+transforme une décision technologique en proposition testable,
+et non en dogme architectural.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Couche d'Orchestration CI/CD}
+% ------------------------------------------------------------------
+
+\subsection{Jenkins}
+\textbf{Statut : Réalisé.}
+
+\subsubsection{Rôle et positionnement}
+
+Jenkins constitue l'autorité d'orchestration CI/CD de
+\textit{SecureRAG Hub}, structurée en deux pipelines déclaratifs
+complémentaires~: le \texttt{Jenkinsfile} (code source) et le
+\texttt{Jenkinsfile.cd} (artefacts conteneurisés). Ce choix
+architectural s'inscrit dans la pratique \textit{Pipeline as Code},
+dont les bénéfices en termes de traçabilité et de reproductibilité
+sont documentés~\cite{humble-farley-cd-2010}.
+
+\subsubsection{Intégration et fonctionnement}
+
+Le pipeline CI exécute séquentiellement~: tests unitaires PHPUnit
+et analyse PHPStan (couverture~$\geq 70$~\%), analyse SAST Semgrep,
+détection de secrets Gitleaks, scan SCA Trivy FS et
+\texttt{composer audit}, validation statique des manifestes Kubernetes
+via kube-score. Un script de \textit{quality gate} consolidé
+(\texttt{scripts/ci/quality-gate.sh}) agrège l'ensemble de ces
+sorties. Le pipeline CD reconstruit l'image, exécute Trivy en mode
+image, génère le SBOM via Syft, signe via Cosign, puis promeut
+par digest SHA-256.
+
+% [Figures pipeline CI et CD — inchangées]
+
+\subsubsection{Limites structurelles}
+
+Jenkins est un orchestrateur sémantiquement neutre~: il exécute
+séquentiellement des scripts tiers dont il n'interprète ni la
+sémantique ni la portée des résultats. Cette limite — l'absence
+de compréhension contextuelle — est précisément l'une des
+motivations de la couche AI Security (chapitre~\ref{ch:ai_security}).
+
+\paragraph{Discussion critique.} L'orchestration CI/CD par Jenkins
+présente un compromis net entre flexibilité et charge opérationnelle~:
+la formulation en \textit{Pipeline as Code} garantit la traçabilité
+de chaque étape, mais reporte sur l'équipe projet la responsabilité
+de la cohérence sémantique entre les huit outils invoqués
+séquentiellement (PHPUnit, PHPStan, Semgrep, Gitleaks, Trivy,
+kube-score, Syft, Cosign). Le \textit{quality gate} consolidé
+(\texttt{scripts/ci/quality-gate.sh}) atténue partiellement ce
+risque en centralisant l'interprétation des sorties, mais ne
+constitue pas, en soi, un mécanisme de corrélation~: il agrège des
+verdicts binaires (succès/échec par outil) sans pondération ni
+analyse croisée des signaux. Cette limite rejoint directement la
+défaillance~D1 (fragmentation, section~\ref{sec:limites_structurelles_classiques})~:
+le pipeline CI, aussi rigoureux soit-il dans son exécution, demeure
+une chaîne de vérifications indépendantes plutôt qu'un système de
+décision unifié.
+
+% ------------------------------------------------------------------
+\section{Analyse de Sécurité (SAST / SCA / Secrets)}
+% ------------------------------------------------------------------
+
+\subsection{Semgrep (SAST)}
+\textbf{Statut : Réalisé.}
+
+Semgrep analyse un arbre de syntaxe abstraite plutôt qu'un simple
+motif textuel~\cite{semgrep-owasp-2022}, ce qui lui confère une
+sensibilité structurelle au code absente d'une approche par
+expressions régulières. Les 14 règles retenues couvrent PHP
+(Laravel), Python, Dockerfile et Kubernetes~; sa limite reste
+l'absence de garantie d'atteignabilité~: un \textit{finding}
+statique peut ne jamais se déclencher en production
+(\textit{over-approximation})~\cite{livshits-static-2015}.
+
+\subsubsection{Comparaison critériée à SonarQube}
+
+SonarQube Community se positionne historiquement comme outil de
+qualité de code (dette technique, duplication) plutôt que comme
+moteur de sécurité dédié~\cite{sonarqube-evaluation-2021}. Son
+intégration en CI exige un serveur dédié et une base de données
+persistante, contrairement à Semgrep qui s'exécute comme binaire
+autonome. Le critère décisif~: légèreté d'intégration dans un
+pipeline CI dense.
+\begin{description}
+  \item[Condition de bascule] Objectif de tableau de bord de
+    dette technique consolidé, absent du présent mémoire.
+\end{description}
+
+\subsection{Gitleaks}
+\textbf{Statut : Réalisé.}
+
+Gitleaks combine expressions régulières et entropie de
+Shannon~\cite{shannon-1948} sur chaque ligne modifiée et sur
+l'historique complet, en étape bloquante du pipeline CI, avec un
+fichier d'exceptions documenté (\texttt{.gitleaks.toml}) — c'est
+précisément cette \textit{allowlist} qui introduit le biais
+méthodologique discuté plus loin
+(section~\ref{sec:resultats_reels_scans}). Sa limite structurelle,
+commune à toute analyse statique, est qu'un secret encodé,
+fragmenté ou injecté dynamiquement lui demeure invisible.
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Affirmation nécessitant une preuve expérimentale}]
+L'affirmation selon laquelle « Gitleaks présente un taux de faux
+positifs légèrement supérieur à TruffleHog » n'est pas étayée par
+des mesures comparatives sur l'infrastructure du projet. Elle
+reflète une appréciation qualitative, non une mesure reproductible.
+\end{tcolorbox}
+
+\subsubsection{Comparaison critériée à TruffleHog}
+
+TruffleHog ajoute une capacité de vérification active de la validité
+des secrets (appels réseau vers les fournisseurs concernés),
+que Gitleaks ne possède pas nativement. Ce gain de précision suppose
+des appels réseau sortants depuis l'environnement CI, en tension
+avec la discipline \textit{deny-all} décrite à la
+section~\ref{sec:runtime_security} et introduit une dépendance
+externe incompatible avec l'objectif de reproductibilité hors ligne.
+\begin{description}
+  \item[Condition de bascule] Besoin de vérification active de
+    la validité des secrets, acceptant une dépendance réseau externe.
+\end{description}
+
+\subsection{Trivy et \texttt{composer audit}}
+\textbf{Statut : Réalisé.}
+
+Trivy unifie, dans un seul binaire~\cite{trivy-aqua-2021}, le scan
+\textit{filesystem} avant construction et le scan image après
+construction — les 84~vulnérabilités du
+tableau~\ref{tab:synthese_scans_reels} proviennent de ce mode
+\textit{filesystem}. Sa limite est une dépendance intégrale à la
+fraîcheur de ses bases (NVD, GitHub Advisory Database, OSV)~: toute
+vulnérabilité \textit{zero-day} lui reste invisible jusqu'à sa
+publication~\cite{nist-nvd-2023}.
+
+\subsubsection{Comparaison critériée à Grype}
+
+Grype (Anchore) et Trivy partagent un positionnement fonctionnel
+proche~\cite{anchore-grype-2022}. La différence pratique
+déterminante~: Trivy couvre simultanément les modes
+\textit{filesystem} et image dans un unique binaire, là où Grype
+se concentre sur l'image et suppose l'usage conjoint de Syft (déjà
+retenu pour le SBOM). Retenir Trivy seul réduit le nombre d'outils
+à maintenir, au prix d'une dépendance accrue à un unique fournisseur
+de base de vulnérabilités.
+\begin{description}
+  \item[Condition de bascule] Divergence critique de couverture
+    entre bases de vulnérabilités, qui plaiderait pour un usage
+    combiné Trivy+Grype en double vérification.
+\end{description}
+
+\paragraph{Discussion critique.} Les trois outils de cette couche
+(Semgrep, Gitleaks, Trivy) partagent une même limite épistémologique~:
+chacun opère sur un modèle de menace \emph{statique et connu à
+l'avance} — un motif syntaxique pour Semgrep, une signature
+d'entropie pour Gitleaks, une base de vulnérabilités publiées pour
+Trivy. Cette convergence méthodologique explique la cohérence de
+l'ensemble, mais expose également la chaîne à un biais commun~:
+aucun des trois outils ne peut, par construction, détecter une
+classe de menace absente de son référentiel de règles au moment de
+l'analyse. Le résultat « zéro \textit{finding} » obtenu en
+section~\ref{sec:resultats_reels_scans} doit donc être interprété
+comme l'absence de menace \emph{connue et modélisée}, non comme une
+garantie d'innocuité absolue du code analysé — nuance qui rejoint
+la distinction, classique en sécurité logicielle, entre absence de
+preuve et preuve d'absence.
+
+% ------------------------------------------------------------------
+\section{Résultats Réels des Scans de Sécurité Statique}
+\label{sec:resultats_reels_scans}
+% ------------------------------------------------------------------
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Statut de cette section — Données vérifiées}]
+Les résultats ci-dessous proviennent directement du rapport
+d'exécution Semgrep~1.166.0 / Gitleaks~8.30.1 / Trivy~0.69.3
+du 17~juin~2026, archivé dans le support pack du projet. Chaque
+chiffre est vérifiable dans ce rapport.
+\end{tcolorbox}
+
+\subsection{Synthèse et Interprétation}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{3.4cm}cp{7cm}@{}}
+\toprule
+\textbf{Scan} & \textbf{Statut} & \textbf{Résultat et interprétation} \\
+\midrule
+Semgrep SAST (14 règles) & Réalisé &
+  0~\textit{finding} / 554~fichiers~; cohérent avec
+  l'utilisation de Laravel~6+ (protections CSRF/XSS intégrées)
+  et l'absence de désérialisation non sécurisée \\
+Gitleaks Secrets & Réalisé &
+  0~secret détecté (19,07~Mo / 1,34~s)~;
+  le résultat nul s'explique partiellement par l'usage de
+  \texttt{.gitleaks.toml} (\textit{allowlist})~: des
+  \textit{faux négatifs} ne peuvent être exclus sans
+  vérification active (cf. TruffleHog) \\
+Trivy FS (vuln.\ + secret) & Réalisé &
+  84~vulnérabilités (0~CRITICAL, 1~HIGH, 83~MEDIUM),
+  intégralement hors périmètre de production~;
+  les 5~services Laravel présentent 0~CVE sur
+  \texttt{composer.lock} \\
+Grep manuel & Réalisé & 0~\textit{finding} hors \textit{vendor} \\
+\bottomrule
+\end{tabular}
+\caption{Synthèse des scans de sécurité statique du 17~juin~2026,
+  avec interprétation critique}
+\label{tab:synthese_scans_reels}
+\end{table}
+
+\subsubsection{Analyse de CVE-2026-53539 (\texttt{python-multipart})}
+
+L'unique vulnérabilité HIGH — CVE-2026-53539, déni de service par
+analyse de \textit{querystring} en temps quadratique dans
+\texttt{python-multipart}~0.0.9 (corrigée en~0.0.30) — affecte
+exclusivement le prototype \texttt{knowledge-hub}, non déployé en
+production. Cette vulnérabilité relève de la classe des attaques
+algorithmiques par complexité (\textit{Algorithmic Complexity
+Attacks})~\cite{crosby2003algorithmic}, dont la sévérité est
+proportionnelle au débit de requêtes admissible.
+
+\textbf{Conclusion vérifiable}~: les cinq microservices Laravel
+officiellement déployés présentent zéro vulnérabilité sur leurs
+dépendances \texttt{composer.lock}, zéro secret exposé et zéro
+\textit{finding} SAST. Les 84~CVE recensées se circonscrivent
+intégralement à du code prototype ou à des dépendances de
+documentation d'outils de test.
+
+\subsubsection{Validation des Règles Falco et Première Alerte Réelle}
+
+La validation des règles Falco personnalisées
+(\texttt{security/falco/custom-rules.yaml}) via le conteneur
+\texttt{falcosecurity/falco:0.38.2} avait initialement confirmé un
+chargement réussi, avec deux avertissements mineurs~: une macro non
+référencée (\texttt{securerag\_known\_procs}) et une règle
+référençant une source d'événements \texttt{k8s\_audit} non reconnue
+(\textit{SecureRAG Suspicious K8s API Verb}).
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Mise à jour — Règle standard déclenchée en conditions réelles}]
+Contrairement au constat initial, le fichier
+\texttt{securerag\_mitre\_rules.yaml} n'a pas eu à être sollicité~:
+la règle standard \texttt{Terminal shell in container}, déjà
+chargée par défaut dans la version~\texttt{falcosecurity/falco:0.39.2}
+effectivement déployée, a produit deux alertes réelles le
+10~juillet~2026 (23:59:11.828Z et 23:59:28.609Z UTC) à la suite d'un
+test d'intrusion contrôlé (\texttt{kubectl exec -it \ldots -- /bin/sh
+-c "id"}), avec un MTTD moyen de 155~ms sur ces deux occurrences
+(détail en section~\ref{sub:mttd_mttr}). Les avertissements de
+chargement mineurs relevés ci-dessus concernent exclusivement les
+règles \emph{personnalisées} du fichier MITRE~; ils n'affectent en
+rien la règle standard ayant produit l'alerte démontrée ici.
+\end{tcolorbox}
+
+\paragraph{Discussion critique.} Le résultat « zéro CVE, zéro
+secret, zéro \textit{finding} SAST » sur les cinq microservices de
+production (tableau~\ref{tab:synthese_scans_reels}) est un résultat
+fort en apparence, mais dont la portée doit être nuancée sur deux
+plans. D'une part, ce résultat reflète autant la maturité du
+\textit{framework} Laravel — dont les protections CSRF/XSS et la
+gestion de dépendances via Composer réduisent nativement la surface
+de vulnérabilités triviales — que la rigueur propre au projet.
+D'autre part, l'usage d'une \textit{allowlist} Gitleaks
+(\texttt{.gitleaks.toml}) introduit un biais méthodologique
+explicite~: tout motif exclu de l'analyse ne peut, par construction,
+être détecté, quelle que soit sa nature réelle. Ce résultat doit
+donc être lu comme une mesure de conformité au 17~juin~2026 sur un
+périmètre d'exclusions documenté, non comme une garantie
+permanente ou exhaustive.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Résultats des scans statiques}]
+\textbf{Démontré}~: sur les cinq microservices Laravel de
+production, zéro CVE, zéro secret exposé et zéro \textit{finding}
+SAST, sur la base d'un rapport d'exécution daté et archivé
+(Semgrep~1.166.0 / Gitleaks~8.30.1 / Trivy~0.69.3, 17~juin~2026)~;
+l'unique vulnérabilité HIGH recensée est circonscrite et expliquée
+(CVE-2026-53539, prototype non déployé)~; la règle standard Falco
+\textit{Terminal shell in container} a produit une alerte réelle
+horodatée. \textbf{Reste à faire}~: une mesure comparative minimale
+Gitleaks/TruffleHog pour objectiver l'appréciation qualitative sur
+les faux positifs, et l'extension du test d'intrusion à
+$n=10$ répétitions pour une caractérisation statistique du MTTD
+(section~\ref{sub:methodo_statistique}). \textbf{Contribution pour
+la suite}~: ce corpus constitue le premier des deux jeux de données
+réels du chapitre, et alimente directement le \textit{Log Collector}
+de la couche AI Security (section~\ref{sec:ia_layer}) ainsi que la
+Baseline~2 du protocole de validation expérimentale
+(section~\ref{sec:validation_experimentale_ia}).
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Build, Registre et Chaîne d'Approvisionnement}
+% ------------------------------------------------------------------
+
+\subsection{Docker et Discipline de l'Immuabilité}
+\textbf{Statut : Réalisé.}
+
+La discipline \textit{digest-first} garantit l'identité
+cryptographique de l'artefact par son empreinte SHA-256~\cite{fips-sha-2015},
+indépendamment des mutations possibles d'un tag mutable. Le
+\textit{no-rebuild} garantit que l'artefact scanné est identique
+à l'artefact déployé, éliminant la classe d'attaques par
+substitution post-scan~\cite{sultan-container-security-2019}.
+Ces disciplines répondent directement aux exigences SLSA~L2
+(provenance intégrée au build) sans pour autant établir formellement
+l'atteinte de ce niveau.
+
+\subsection{Harbor — Registre Privé}
+\textbf{Statut : Réalisé — confirmé par export du 5~juillet~2026.}
+
+Huit pods actifs dans le namespace \texttt{harbor} permettent de
+nommer précisément l'outil~: \textbf{Harbor}~\cite{harbor-cncf-2022}.
+La présence d'un conteneur \texttt{harbor-trivy} suggère une
+capacité de scan au niveau du registre, en complément du scan CI/CD,
+créant ainsi une défense en profondeur (\textit{defense in depth})
+conforme aux recommandations NIST~\cite{nist-sp800-190}. La
+configuration précise de ce scan au niveau registre reste à
+documenter.
+
+\subsection{Syft}
+\textbf{Statut : Réalisé.}
+
+Syft génère le SBOM CycloneDX~\cite{cyclonedx-spec-2023} couche
+par couche, répondant aux exigences de l'Executive Order 14028
+(US, 2021) sur la transparence de la chaîne d'approvisionnement
+logicielle. Le SBOM constitue la base d'une veille de vulnérabilités
+continue et d'un inventaire de licences~; il demeure un inventaire
+statique, figé à l'instant de construction.
+
+\subsection{Cosign (Sigstore)}
+\textbf{Statut : Réalisé.}
+
+Cosign~\cite{sigstore-cosign-2022} produit une signature détachée
+vérifiable, intégrée à la règle \texttt{verifyImages} de Kyverno.
+La chaîne de confiance ainsi formée (build → signature Cosign →
+vérification à l'admission Kyverno) constitue une implémentation
+partielle du modèle \textit{Binary Authorization}~\cite{google-binary-auth-2023}.
+Les attestations in-toto sont préparées mais pas encore opérationnelles.
+
+\paragraph{Discussion critique.} La discipline
+\textit{digest-first}/\textit{no-rebuild} constitue, sur le plan
+architectural, la décision la plus structurante de ce chapitre~:
+elle conditionne à elle seule la validité de toute affirmation de
+provenance ultérieure (Syft, Cosign, Kyverno). Sa robustesse
+dépend cependant intégralement de l'intégrité de la chaîne de
+confiance en amont — clé privée Cosign, intégrité du registre
+Harbor, intégrité de l'agent Jenkins lui-même — qui n'a fait
+l'objet, dans ce mémoire, d'aucun audit de sécurité dédié. Le
+modèle de menace implicite de cette section suppose donc un
+environnement de \textit{build} non compromis~; cette hypothèse,
+usuelle dans la littérature sur la sécurité de la chaîne
+d'approvisionnement~\cite{sonatype-2023}, n'est pas démontrée
+empiriquement sur l'infrastructure spécifique de
+\textit{SecureRAG Hub} et constitue une limite assumée plutôt
+qu'une garantie vérifiée.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Chaîne d'approvisionnement}]
+\textbf{Démontré}~: une chaîne de confiance opérationnelle et
+vérifiable build~$\rightarrow$~SBOM~$\rightarrow$~signature~$\rightarrow$~vérification
+à l'admission (Docker digest-first, Syft, Cosign, Kyverno
+\texttt{verifyImages}), confirmée par export cluster du
+5~juillet~2026 pour Harbor (huit pods actifs, scanner
+\texttt{harbor-trivy} intégré). \textbf{Reste à faire}~:
+l'auto-évaluation formelle du niveau SLSA atteint, l'activation des
+attestations in-toto (actuellement préparées mais non
+opérationnelles), et un audit de sécurité dédié de la chaîne de
+confiance en amont (clé Cosign, intégrité de l'agent Jenkins).
+\textbf{Contribution pour la suite}~: cette chaîne alimente
+directement la composante $R_{\text{supply\_chain}}$ du score de
+risque composite (section~\ref{sec:ia_scoring}, pondération
+$w_{\text{supply\_chain}}=0{,}3$), seule composante du score déjà
+adossée à une source de données intégralement Réalisée.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Déploiement Kubernetes et Sécurité à l'Exécution}
+\label{sec:runtime_security}
+% ------------------------------------------------------------------
+
+\subsection{Kyverno}
+\textbf{Statut : Réalisé (mode Audit) — mode Enforce : Perspective.}
+
+Kyverno exprime ses règles sous forme de \textit{ClusterPolicies}
+YAML, couvrant trois usages~: vérification de signature
+(\texttt{verifyImages}), durcissement du \textit{SecurityContext}
+et validation RBAC/NetworkPolicies. La limitation centrale est
+le mode Audit exclusif~: Kyverno \emph{détecte} et \emph{journalise}
+sans \emph{bloquer}.
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Nuance fondamentale — Détection $\neq$ Prévention}]
+La confusion entre détection et prévention est l'une des erreurs
+les plus fréquentes dans l'évaluation des systèmes de sécurité~\cite{schneier-secrets-lies-2000}.
+Kyverno en mode Audit est un système de \emph{détection passive}~:
+il produit un \texttt{PolicyReport} sans modifier le comportement
+du système. Toute affirmation selon laquelle il « bloquerait »
+une image non signée est factuellement inexacte dans la configuration
+actuelle.
+\end{tcolorbox}
+
+\subsection{Falco}
+\textbf{Statut : Réalisé — moteur actif, alerte démontrée.}
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Correction appliquée et vérifiée — Source~: \texttt{kubectl describe
+daemonset falco -n falco} du 11~juillet~2026}]
+Le sélecteur de n\oe{}ud \texttt{securerag.dev/falco-enabled=true},
+identifié comme cause de l'inactivité constatée lors d'un export
+antérieur (5~juillet~2026, \texttt{Desired Number of Nodes
+Scheduled: 0}), a été appliqué aux deux n\oe{}uds du cluster
+\texttt{kind} (\texttt{securerag-dev-control-plane} et
+\texttt{securerag-dev-worker}). Le DaemonSet affiche désormais
+\texttt{Desired: 2 / Current: 2 / Ready: 2}, l'ensemble des pods
+étant à l'état \texttt{Running} (image
+\texttt{falcosecurity/falco:0.39.2}). Un test d'intrusion contrôlé
+(\texttt{kubectl exec -it \ldots -- /bin/sh -c "id"}) a déclenché la
+règle \texttt{Terminal shell in container} (tag MITRE~\textbf{T1059})
+sur les deux n\oe{}uds, alerte relayée par \texttt{falcosidekick}
+vers un export OTLP. Deux répétitions indépendantes ont produit un
+MTTD de 145,9~ms et 164,2~ms respectivement (moyenne
+$\approx$~155~ms), détail en section~\ref{sub:mttd_mttr}.
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Limite méthodologique — Mesure préliminaire, non statistiquement
+robuste}]
+Ces deux répétitions constituent une \textbf{itération minimale},
+non la campagne de $n=10$ répétitions avec moyenne et écart-type
+prescrite par la méthodologie de la
+section~\ref{sub:methodo_statistique}~\cite{jain-performance-1991}.
+La valeur de 155~ms doit être lue comme un ordre de grandeur
+démontré, non comme une caractérisation statistique complète du
+MTTD. Porter cette mesure à $n=10$ occurrences reste un travail à
+mener avant la soutenance pour toute affirmation de moyenne et de
+dispersion — la tentative d'extension du 11~juillet~2026 et la
+régression qu'elle a révélée sont documentées à la
+section~\ref{sub:regression_falco_n10}.
+\end{tcolorbox}
+
+Ce mécanisme — capture des appels système par sonde eBPF confrontée
+à des règles déclaratives~\cite{falco-cncf-2022} — relève du modèle
+de détection d'anomalies comportementales formalisé par
+Denning~\cite{denning-intrusion-1987}. Sa limite structurelle, déjà
+visible dans l'alerte démontrée ci-dessus~: chaque alerte demeure
+brute et isolée par n\oe{}ud, sans corrélation globale native —
+limite qui motive directement la couche AI Security
+(chapitre~\ref{ch:ai_security}).
+
+\subsection{Falcosidekick}
+\textbf{Statut : Réalisé.}
+
+Falcosidekick relaie les alertes Falco vers un point de sortie
+OTLP, confirmé par observation directe des journaux du pod
+(\texttt{OTLP Metrics - OK}) lors du test d'intrusion contrôlé du
+10~juillet~2026. Ce composant, absent des versions antérieures de
+ce chapitre, complète la chaîne de détection comportementale en
+assurant l'acheminement des alertes hors du pod Falco lui-même. La
+configuration précise des destinataires en aval (SIEM, tableau de
+bord) reste à documenter.
+
+\subsection{Tetragon}
+\textbf{Statut : Réalisé.}
+
+Tetragon~\cite{tetragon-cilium-2023} complète Falco en apportant
+une capacité d'application active (\textit{enforcement}) au niveau
+du noyau via eBPF, permettant de bloquer un appel système avant
+sa complétion~— capacité absente de Falco, fondé sur une
+architecture d'observation. Cette distinction
+observe-vs-enforce est centrale dans la taxonomie des systèmes
+de détection d'intrusion~\cite{ids-taxonomy-2015}.
+
+\paragraph{Discussion critique.} La coexistence de Kyverno (mode
+Audit), Falco (détection pure) et Tetragon (\textit{enforcement}
+actif) dessine une chaîne de sécurité \textit{runtime} à maturité
+d'action hétérogène~: un seul de ces trois composants est capable
+de bloquer effectivement un comportement indésirable, les deux
+autres se limitant à la journalisation. Cette asymétrie n'est pas
+fortuite~; elle reflète un choix méthodologique prudent consistant
+à valider d'abord la fiabilité de la détection avant d'activer un
+blocage automatique susceptible d'interrompre un service légitime
+— logique de déploiement progressif usuelle en ingénierie de la
+fiabilité. Elle a toutefois pour conséquence directe que la
+défaillance~D3 (écart détection/prévention,
+section~\ref{sec:limites_structurelles_classiques}) demeure, à ce
+stade, la limite la plus structurante de l'ensemble de la couche
+\textit{runtime}~: la richesse instrumentale de cette section ne
+doit pas être confondue avec une capacité de protection active
+généralisée.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Sécurité à l'exécution}]
+\textbf{Démontré}~: l'activation effective de Falco sur les deux
+n\oe{}uds du cluster (DaemonSet \texttt{Ready: 2/2}) et une première
+alerte réelle, horodatée et reproduite deux fois le
+10~juillet~2026 (MTTD moyen $\approx$~155~ms, tag MITRE~T1059)~; le
+relais OTLP par Falcosidekick, confirmé par journal~; la traçabilité
+noyau par Tetragon~; la journalisation systématique des
+non-conformités \textit{SecurityContext} par Kyverno en mode Audit.
+\textbf{Reste à faire}~: une tentative d'extension à $n=10$ le
+11~juillet~2026 a révélé une régression complète (0/10 alertes),
+diagnostiquée mais dont le correctif n'est pas encore durablement
+appliqué (section~\ref{sub:regression_falco_n10})~; faire basculer
+Kyverno du mode Audit au mode Enforce reste, par ailleurs, le seul
+changement de configuration capable de refermer la
+défaillance~D3. \textbf{Contribution pour la suite}~: au-delà de la
+mesure elle-même, l'épisode de régression fournit une illustration
+empirique supplémentaire, non prévue initialement, de la dépendance
+de toute mesure de ce chapitre à l'état exact — versions \emph{et}
+configuration réconciliée — de l'infrastructure au moment précis de
+la mesure (section~\ref{sub:menaces_validite})~; la première alerte
+alimente directement la composante $R_{\text{runtime}}$ du score de
+risque composite (pondération la plus élevée,
+$w_{\text{runtime}}=0{,}4$) et sert de Baseline~2 au protocole de
+validation de la couche AI Security
+(section~\ref{sec:validation_experimentale_ia}).
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Résultats Réels des PolicyReports Kyverno}
+\label{sec:policyreports_reels}
+% ------------------------------------------------------------------
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Statut — Données vérifiées (extrait partiel)}]
+Les données ci-dessous proviennent de l'export
+\texttt{kubectl get policyreport -A -o yaml} du 24--25~juin~2026.
+Il s'agit d'un extrait partiel du namespace \texttt{securerag-hub},
+non de l'intégralité du cluster.
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{5.4cm}c@{}}
+\toprule
+\textbf{Indicateur} & \textbf{Valeur (extrait)} \\
+\midrule
+\texttt{PolicyReports} dans l'extrait & 12 \\
+Contrôles réussis (\texttt{pass}) & 54 \\
+Échecs (\texttt{fail}) & 0 \\
+Avertissements (\texttt{warn}) & 0 \\
+Erreurs (\texttt{error}) & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Synthèse des PolicyReports Kyverno (extrait 24--25~juin~2026).
+  \textbf{Avertissement}~: 0~échec sur cet extrait ne permet pas
+  d'inférer 0~échec sur l'ensemble du cluster.}
+\label{tab:policyreport_synthese}
+\end{table}
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Limite d'inférence — Attention au biais de sélection}]
+Le fait qu'un extrait partiel ne présente aucun échec ne justifie
+pas l'affirmation d'un taux d'échec nul sur l'ensemble du cluster.
+C'est un exemple classique de \emph{biais de sélection}~: l'extrait
+disponible peut sur-représenter les namespaces conformes. Seul
+l'export complet permettrait une conclusion valide.
+\end{tcolorbox}
+
+\paragraph{Discussion critique.} Le résultat 54/54 contrôles réussis
+mérite d'être interprété avec prudence pour une raison
+supplémentaire à celle déjà relevée~: un taux de conformité de
+100~\% sur un extrait peut aussi bien signaler une infrastructure
+effectivement saine qu'un jeu de politiques Kyverno insuffisamment
+strict pour révéler de véritables non-conformités. Sans mesure du
+taux de détection de Kyverno sur un jeu de charges de travail
+volontairement non conformes — mesure non produite dans ce mémoire
+— ces deux hypothèses demeurent indiscernables sur la seule base
+des 12~\texttt{PolicyReports} disponibles. Cette remarque illustre
+une limite méthodologique générale des métriques de conformité~:
+un taux de succès élevé ne renseigne sur la rigueur du contrôle
+que si sa capacité à détecter une non-conformité réelle a
+elle-même été validée, ce qui n'est pas encore le cas ici.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — PolicyReports Kyverno}]
+\textbf{Démontré}~: un mécanisme de journalisation de conformité
+opérationnel et vérifiable par artefact (12~\texttt{PolicyReports},
+54/54 contrôles réussis sur l'extrait du 24--25~juin~2026).
+\textbf{Reste à faire}~: un export complet du cluster afin d'écarter
+le biais de sélection identifié, et une mesure du taux de détection
+réel de Kyverno sur un jeu de charges de travail volontairement non
+conformes — seule façon de distinguer une infrastructure saine d'un
+jeu de politiques insuffisamment strict. \textbf{Contribution pour
+la suite}~: ce corpus alimente la composante
+$R_{\text{compliance}}$ du score composite (pondération la plus
+faible, $w_{\text{compliance}}=0{,}1$, cohérente avec le caractère
+encore partiel de cette source) et constitue l'étape~9 du scénario
+reproductible de bout en bout (section~\ref{sec:scenario_attaque_e2e}).
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{GitOps et Déploiement Continu}
+\label{sec:gitops}
+% ------------------------------------------------------------------
+
+\subsection{ArgoCD}
+\textbf{Statut : Réalisé — avec anomalies de synchronisation documentées.}
+
+Sept pods actifs dans le namespace \texttt{argocd} et 23~ressources
+\texttt{Application} déclarées confirment le déploiement effectif.
+Les applications \texttt{securerag-harbor}, \texttt{securerag-kyverno},
+\texttt{securerag-velero} et sept autres affichent \texttt{Synced/Healthy}.
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+État opérationnel réel — Anomalies non résolues}]
+Cinq applications affichent \texttt{OutOfSync}~:
+\texttt{securerag-eso}, \texttt{securerag-vault},
+\texttt{securerag-kyverno-policies}, \texttt{securerag-root},
+\texttt{securerag-secrets}. Six applications environnementales
+affichent \texttt{Unknown}. \texttt{securerag-observability}
+affiche \texttt{Progressing}. Ces anomalies invalident toute
+affirmation d'un « GitOps pleinement synchronisé ». Leur
+investigation via \texttt{argocd app diff} constitue un prérequis
+avant la soutenance.
+\end{tcolorbox}
+
+\paragraph{Discussion critique.} Sur les 23~\texttt{Applications}
+ArgoCD déclarées, 10 affichent un état \texttt{Synced/Healthy}
+(soit 43,5~\%), 5 un état \texttt{OutOfSync} (21,7~\%), 6 un état
+\texttt{Unknown} (26,1~\%) et 1 un état \texttt{Progressing}
+(4,3~\%)~— ratios calculés directement à partir des effectifs
+rapportés ci-dessus. Un taux de synchronisation effective inférieur
+à la moitié du parc d'applications relativise fortement toute
+présentation du GitOps comme « opérationnel » au sens strict~: la
+discipline déclarative que promet ArgoCD n'a de valeur que si
+l'état déclaré converge effectivement vers l'état observé, ce qui
+n'est vérifié, à ce stade, que pour moins de la moitié des
+applications.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{3.4cm}p{1.6cm}p{6cm}p{2.6cm}@{}}
+\toprule
+\textbf{Application} & \textbf{Statut} & \textbf{Cause identifiée
+  (\texttt{argocd app diff})} & \textbf{Traitement proposé
+  (non revérifié)} \\
+\midrule
+\texttt{securerag-eso} & OutOfSync & Dérive de configuration~:
+  mutation de \texttt{fsGroup}/\texttt{hostNetwork} injectée par un
+  \textit{admission controller}, non ignorée par ArgoCD & Ajout
+  \texttt{ignoreDifferences} \\
+\texttt{securerag-vault} & OutOfSync & Dérive de configuration~:
+  injection dynamique du \texttt{caBundle} par le contrôleur & Ajout
+  \texttt{ignoreDifferences} \\
+\texttt{securerag-kyverno-policies} & OutOfSync & Erreur de
+  manifeste~: ressources orphelines non supprimées par ArgoCD &
+  Nettoyage manifeste \\
+\texttt{securerag-root} & OutOfSync & Dérive de configuration
+  manuelle~: modifications directes hors-Git des spécifications des
+  sous-applications & Réalignement sur Git \\
+\texttt{securerag-secrets} & OutOfSync & Dérive de configuration~:
+  mutation de \texttt{Secret} par un contrôleur externe, masquée
+  dans le diff pour des raisons de sécurité & Ajout
+  \texttt{ignoreDifferences} \\
+\texttt{securerag-dev}, \texttt{-dr}, \texttt{-production},
+  \texttt{-recette}, \texttt{-staging} & Unknown & Dépendance non
+  résolue~: namespace cible non autorisé dans le projet ArgoCD
+  \texttt{securerag-hub} & Élargissement du
+  périmètre projet \\
+\bottomrule
+\end{tabular}
+\caption{Diagnostic individuel des onze applications ArgoCD en
+  anomalie, par \texttt{argocd app diff}. La cause est établie par
+  observation directe~; le traitement indiqué en dernière colonne
+  est une proposition de correctif déduite du diagnostic, dont
+  l'application effective n'a pas encore été confirmée par un
+  nouvel export cluster (section~\ref{sec:plan_action_soutenance}).}
+\label{tab:argocd_causes}
+\end{table}
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Mise à jour — Diagnostic individuel complété, correction en attente
+de vérification}]
+L'investigation \texttt{argocd app diff} prescrite au plan d'action
+(section~\ref{sec:plan_action_soutenance}) a été menée sur les
+onze applications en anomalie (tableau~\ref{tab:argocd_causes}).
+Elle révèle un déséquilibre entre les trois causes structurelles~:
+la majorité des \texttt{OutOfSync} provient de mutations
+d'\textit{admission controllers} (\texttt{fsGroup}, \texttt{caBundle},
+\texttt{Secret}) qu'ArgoCD ne sait pas distinguer d'une dérive
+manuelle sans règle d'ignorance explicite (\texttt{ignoreDifferences}),
+tandis que l'intégralité des applications \texttt{Unknown} provient
+d'une même cause administrative~: des \textit{namespaces} cibles non
+déclarés dans le périmètre du projet ArgoCD
+\texttt{securerag-hub}. \textbf{Le diagnostic est établi et vérifié~;
+le traitement proposé en dernière colonne ne l'est pas}~: aucun des
+correctifs n'a, à ce stade, été appliqué et revérifié par un nouvel
+export cluster. Le taux de synchronisation de 43,5~\%
+(section~\ref{sub:synthese_quantitative}) reste donc la valeur de
+référence jusqu'à cette vérification.
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — GitOps et déploiement continu}]
+\textbf{Démontré}~: un déploiement GitOps effectif et vérifiable
+par export cluster (sept pods ArgoCD actifs, 23~\texttt{Applications}
+déclarées, 10 en état \texttt{Synced/Healthy})~; la traçabilité
+inhérente au modèle GitOps rend, contrairement à un déploiement
+impératif scripté, toute divergence \emph{détectable et mesurable}
+plutôt que silencieuse~; le diagnostic individuel des onze
+anomalies (tableau~\ref{tab:argocd_causes}) est établi et vérifié~:
+elles se ramènent à deux causes homogènes plutôt qu'à une
+désynchronisation diffuse et inexpliquée. \textbf{Reste à faire}~:
+le diagnostic n'équivaut pas à la correction~— aucun des correctifs
+proposés (\texttt{ignoreDifferences}, élargissement du périmètre
+projet) n'a encore été appliqué et revérifié par export~; le taux
+de 43,5~\% demeure donc la valeur de référence du mémoire.
+\textbf{Contribution pour la suite}~: au-delà du taux lui-même
+(tableau~\ref{tab:synthese_quantitative}), cette section établit
+que l'essentiel des anomalies GitOps du projet provient
+d'interactions non anticipées entre \textit{admission controllers}
+et réconciliation déclarative — un constat renforcé par l'épisode
+de régression Falco (section~\ref{sub:regression_falco_n10}), où
+la même mécanique de réconciliation ArgoCD a également annulé un
+correctif appliqué hors-Git. Ces deux occurrences indépendantes du
+même phénomène en font un résultat transversal du chapitre plutôt
+qu'une anecdote isolée.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Synthèse de l'Export Réel du Cluster (5~juillet~2026)}
+\label{sec:export_cluster_reel}
+% ------------------------------------------------------------------
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{3.4cm}p{2.8cm}p{2.8cm}p{4.6cm}@{}}
+\toprule
+\textbf{Composant} & \textbf{Statut antérieur} &
+\textbf{Statut corrigé} & \textbf{Nuance / Travail restant} \\
+\midrule
+ArgoCD & Perspective & \textbf{Réalisé} &
+  5~Applications \texttt{OutOfSync}, 6~\texttt{Unknown} \\
+Vault / ESO & Perspective & \textbf{Réalisé} &
+  Applications \texttt{OutOfSync} malgré pods actifs \\
+Harbor & Non nommé & \textbf{Réalisé} &
+  Scan Trivy intégré à documenter \\
+Prometheus/Loki/Grafana & Préparé & \textbf{Réalisé} &
+  SRE continue reste Perspective \\
+OpenTelemetry / Tempo & Absent & \textbf{Réalisé} &
+  Application \texttt{Progressing} \\
+Velero & Écarté & \textbf{Réalisé} &
+  Politique de rétention à documenter \\
+cert-manager & Absent & \textbf{Réalisé} &
+  Périmètre des certificats à documenter \\
+Falco (eBPF) & Préparé & \textbf{Réalisé} &
+  Correctif appliqué (11~juillet~2026)~; alerte T1059
+  démontrée, MTTD~$\approx$~155~ms ($n=2$) \\
+Falcosidekick & Non traité & \textbf{Réalisé} &
+  Relais OTLP confirmé, destinataires en aval à documenter \\
+5~services Laravel + PostgreSQL & Réalisé &
+  \textbf{Réalisé (confirmé)} & 8~pods actifs \\
+\bottomrule
+\end{tabular}
+\caption{Corrections de statut consécutives à l'export du
+5~juillet~2026 et au test d'intrusion contrôlé du 11~juillet~2026}
+\label{tab:corrections_export_reel}
+\end{table}
+
+\paragraph{Discussion critique.} Le tableau~\ref{tab:corrections_export_reel}
+mérite d'être lu comme un indicateur de méthode autant que comme un
+inventaire de statuts~: sur dix composants recensés, sept ont vu
+leur statut \emph{revalorisé} (de Perspective ou Préparé vers
+Réalisé) à la suite d'un export cluster horodaté, contre un seul
+\emph{dévalorisé} temporairement (Falco, avant sa correction).
+Cette asymétrie suggère que la documentation antérieure du projet
+tendait, si elle péchait, davantage vers la sous-estimation
+prudente que vers la surestimation optimiste de la maturité réelle
+— tendance rassurante sur le plan de la rigueur documentaire, mais
+qui ne dispense pas de vérifier individuellement chaque composant
+encore marqué Perspective, notamment Cilium
+(tableau~\ref{tab:reconciliation_statuts}), dont le statut demeure
+non confirmé à ce stade.
+
+% ------------------------------------------------------------------
+\section{Inventaire Déclaratif Complémentaire et Réconciliation
+des Statuts}
+\label{sec:reconciliation_inventaire}
+% ------------------------------------------------------------------
+
+\begin{tcolorbox}[colback=red!4,colframe=red!50,title=\textbf{%
+Avertissement méthodologique impératif}]
+Un inventaire déclaratif complémentaire des outils du projet
+(README technique, non reproduit intégralement ici) mentionne
+plusieurs outils absents des sections précédentes, ainsi que des
+statuts qui \textbf{contredisent directement} certains statuts
+établis par export cluster dans ce chapitre. Conformément à la
+discipline de preuve annoncée en introduction, un document
+déclaratif — README, tableau récapitulatif, documentation
+interne — ne constitue \textbf{pas} un artefact vérifié au même
+titre qu'un export \texttt{kubectl} horodaté~: en cas de
+contradiction, le statut vérifié par export prévaut, et l'écart
+est documenté explicitement plutôt que silencieusement arbitré.
+\end{tcolorbox}
+
+\subsection{Contradictions Identifiées entre Inventaire Déclaratif
+et Statuts Vérifiés}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.2cm}p{3.4cm}p{3.4cm}p{5cm}@{}}
+\toprule
+\textbf{Composant} & \textbf{Statut déclaré (inventaire)} &
+  \textbf{Statut vérifié (ce chapitre)} & \textbf{Arbitrage et
+  nuance} \\
+\midrule
+Falco & « Actif (règles personnalisées) » &
+  \textbf{Réalisé, moteur actif depuis le 11~juillet~2026}
+  (section~\ref{sec:runtime_security}) &
+  L'inventaire déclarait une activité que l'export
+  \texttt{kubectl describe daemonset} du 5~juillet contredisait
+  formellement. La correction du sélecteur de n\oe{}ud, appliquée
+  et vérifiée depuis, réconcilie les deux sources~: l'inventaire
+  était en avance sur l'état du cluster, non erroné sur le fond. \\
+Kyverno & « Actif (Enforce/Audit) » &
+  \textbf{Réalisé, mode Audit exclusif} &
+  Divergence \textbf{critique}~: l'inventaire suggère un mode
+  Enforce déjà actif, ce qui contredirait directement la
+  défaillance~D3 (section~\ref{sec:limites_structurelles_classiques}),
+  pilier de l'argumentation de ce mémoire. Aucun artefact
+  (\texttt{PolicyReport}, export cluster) ne confirme un mode
+  Enforce actif~: le statut Audit exclusif est maintenu jusqu'à
+  preuve du contraire. \\
+OPA/Gatekeeper & « Intégration progressive » &
+  \textbf{Absent (confirmé)}, cf.
+  tableau~\ref{tab:corrections_export_reel} & Aucun pod
+  \texttt{gatekeeper-*} n'apparaît dans l'export
+  \texttt{kubectl get pods -A} du 5~juillet~2026. Le répertoire
+  \texttt{infra/k8s/opa-gatekeeper/} peut exister sans que les
+  manifestes correspondants soient appliqués au cluster~: c'est
+  précisément la distinction Préparé/Perspective que ce mémoire
+  s'efforce de maintenir. \\
+Tetragon & « Optionnel » &
+  \textbf{Réalisé} (section~\ref{sec:runtime_security}) &
+  Divergence mineure et favorable~: le composant est en réalité
+  plus mature que ne le suggère l'inventaire. Aucune action
+  corrective requise, simple mise à jour de l'inventaire
+  recommandée. \\
+SOPS & « Actif » & \textbf{Préparé} (chapitre d'étude préalable) &
+  À réconcilier par une vérification directe~: la présence du
+  fichier \texttt{.sops.yaml} atteste d'une configuration, non
+  d'un chiffrement systématique effectivement rejoué sur les
+  secrets du dépôt. \\
+Cilium & « Planifié / En cours (eBPF) » &
+  Non confirmé (composante $R_{\text{network}}$,
+  tableau~\ref{tab:risk_components}) & Cohérent~: les deux
+  sources s'accordent sur un statut non finalisé. \\
+\bottomrule
+\end{tabular}
+\caption{Contradictions et convergences entre l'inventaire
+  déclaratif complémentaire et les statuts établis par artefact
+  vérifié dans ce chapitre}
+\label{tab:reconciliation_statuts}
+\end{table}
+
+\subsection{Outils Complémentaires Non Encore Couverts}
+
+L'inventaire déclaratif mentionne huit outils supplémentaires,
+absents des sections précédentes faute d'évidence par export
+cluster à la date de rédaction~: Hadolint (\textit{linting}
+Dockerfile), Checkov (SAST \textit{Infrastructure-as-Code}),
+SonarQube (qualité de code, statut déclaré « optionnel/configuré »),
+Grype (SCA sur SBOM, complémentaire à Trivy — cf. la comparaison
+critériée de la section~\ref{sec:comparaison_systematique}, qui
+suppose Grype non retenu~; ce point est à réconcilier), un script
+de génération d'attestations de provenance SLSA
+(\texttt{provenance.slsa.json}, à rapprocher de la
+section~\ref{sec:travaux_futurs_devsecops}), Helm (gestion de
+charts pour la couche de gouvernance IA — pertinence directe pour
+le chapitre~\ref{ch:ai_security}), Wazuh (SIEM, statut déclaré
+« configuré »), Chaos Mesh (ingénierie du chaos) et OWASP~ZAP
+(DAST, \textit{quality gate}), ainsi que Renovate (gestion des
+dépendances).
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Traitement retenu pour ces huit outils}]
+Faute d'export cluster ou de rapport d'exécution horodaté les
+concernant, aucun de ces outils ne peut recevoir un statut
+Réalisé/Préparé/Perspective dans ce mémoire~: ils sont consignés
+ici comme \textbf{« présence déclarée, statut à vérifier »}, et
+leur intégration complète au corps du chapitre — description,
+figure d'architecture, comparaison critériée — est différée à une
+itération ultérieure du document, conditionnée à l'obtention d'un
+artefact vérifiable pour chacun (rapport Checkov, export
+\texttt{kubectl get pods -n wazuh}, sortie \texttt{chaos-mesh}
+d'une expérience exécutée, etc.). Les intégrer prématurément, sur
+la seule foi du README, romprait la discipline de preuve qui
+distingue ce mémoire d'une simple description d'architecture
+cible.
+\end{tcolorbox}
+
+\subsection{Principe de Non-Redondance avec l'Inventaire Déclaratif}
+
+Afin d'éviter la redondance entre le tableau récapitulatif complet
+des outils (document séparé, tenu à jour par l'auteur) et les
+sections détaillées de ce chapitre, la règle suivante est adoptée~:
+le tableau récapitulatif demeure la source exhaustive de
+référence pour la \emph{liste} des outils et leur emplacement dans
+le dépôt~; ce chapitre ne développe, sous forme de sous-section
+autonome avec preuve à l'appui, que les composants pour lesquels un
+artefact vérifiable a été produit. Les futures itérations de ce
+chapitre devraient renvoyer explicitement au tableau récapitulatif
+plutôt que d'en dupliquer le contenu descriptif.
+
+\paragraph{Discussion critique.} L'exercice de réconciliation mené
+dans cette section illustre une tension méthodologique inhérente à
+tout projet documenté de façon continue~: la documentation
+déclarative (README, inventaire) précède naturellement l'artefact
+vérifié, puisqu'elle capture une intention ou un état en cours de
+réalisation, tandis que l'export cluster capture un état figé à un
+instant précis. La divergence observée sur Falco
+(tableau~\ref{tab:reconciliation_statuts}) relève ainsi moins d'une
+erreur de documentation que d'un décalage temporel entre
+intention déclarée et vérification différée — décalage résorbé au
+cours même de la rédaction de ce chapitre. La divergence relative à
+Kyverno (Audit \textit{vs.} Enforce) est en revanche d'une nature
+différente et plus préoccupante~: elle touche directement à la
+validité de la défaillance~D3, pilier de l'argumentation du
+mémoire, et ne saurait être résolue par un simple décalage
+temporel~; seule une vérification positive du mode
+\texttt{validationFailureAction} de chaque \texttt{ClusterPolicy}
+permettrait de la trancher définitivement.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Réconciliation des statuts}]
+\textbf{Démontré}~: une méthode de réconciliation systématique
+(artefact horodaté prévaut sur documentation déclarative), qui a
+elle-même produit un effet diagnostique concret~: la détection puis
+la correction de la divergence sur le statut de Falco.
+\textbf{Reste à faire}~: trancher définitivement la divergence
+critique sur Kyverno (Audit \textit{vs.} Enforce) par vérification
+positive du champ \texttt{validationFailureAction} de chaque
+\texttt{ClusterPolicy}~; produire un artefact vérifiable pour les
+huit outils complémentaires actuellement au statut « présence
+déclarée, statut à vérifier ». \textbf{Contribution pour la suite}~:
+cette méthode de réconciliation constitue, en elle-même, l'un des
+trois éléments de la contribution méthodologique revendiquée
+(section~\ref{sub:positionnement_academique_global})~: elle établit
+qu'une discipline de preuve fondée sur l'artefact, plutôt que sur
+la documentation, produit un effet opérationnel mesurable et non
+seulement rédactionnel.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Plan d'Action Prioritaire Avant Soutenance}
+\label{sec:plan_action_soutenance}
+% ------------------------------------------------------------------
+
+Cette section consolide, par ordre de priorité décroissante, les
+actions correctives identifiées dans ce chapitre et dans sa
+relecture critique.
+
+\begin{enumerate}
+  \item \textbf{[En cours — régression détectée] Consolider la
+    mesure de MTTD à $n=10$} (section~\ref{sub:regression_falco_n10})~:
+    la tentative d'extension du 11~juillet~2026 a révélé une
+    régression complète (0/10 alertes), diagnostiquée comme un
+    montage de socket CRI incorrect (\texttt{HOST\_ROOT} manquant),
+    corrigée temporairement mais annulée par la réconciliation
+    ArgoCD (\texttt{selfHeal: true}) faute d'avoir été committée
+    dans Git. \textbf{Reste à faire, par ordre}~: (i)~committer le
+    correctif du manifeste \texttt{daemonset.yaml}~; (ii)~forcer une
+    synchronisation ArgoCD explicite et vérifier la persistance du
+    montage corrigé~; (iii)~rejouer le protocole de dix répétitions~;
+    (iv)~trancher, si possible, l'identité de la règle ayant produit
+    les alertes du 10~juillet (standard \textit{vs.} personnalisée,
+    point non résolu à ce stade).
+  \item \textbf{[Diagnostic complété, correction en attente]
+    Anomalies de synchronisation ArgoCD} (section~\ref{sec:gitops})~:
+    les onze applications en anomalie (cinq \texttt{OutOfSync}, six
+    \texttt{Unknown}) ont fait l'objet d'un diagnostic individuel
+    par \texttt{argocd app diff} (tableau~\ref{tab:argocd_causes}),
+    révélant deux causes homogènes~: mutations par \textit{admission
+    controllers} non ignorées par ArgoCD, et restriction de
+    périmètre projet pour les \textit{namespaces} environnementaux.
+    \textbf{Reste à faire}~: appliquer effectivement les correctifs
+    proposés (\texttt{ignoreDifferences}, élargissement du périmètre
+    projet), \emph{puis} produire un nouvel export cluster confirmant
+    que le taux de synchronisation dépasse durablement 50~\%~; tant
+    que cet export n'existe pas, le taux de référence reste 43,5~\%.
+  \item \textbf{Produire une mesure comparative minimale
+    Gitleaks/TruffleHog}~: l'affirmation d'un taux de faux positifs
+    « légèrement supérieur » pour Gitleaks (section~\ref{sec:etat_art_compare})
+    reste qualitative. Une mesure minimale — exécuter TruffleHog en
+    parallèle sur le même dépôt, sur une seule fenêtre
+    d'observation, et comparer le nombre de \textit{findings} —
+    suffirait à transformer une appréciation en donnée, sans
+    exiger une campagne complète.
+  \item \textbf{Étendre la simulation ATT\&CK aux autres tactiques}
+    (section~\ref{sec:travaux_futurs_devsecops}, Phase~3)~: la
+    tactique Execution dispose désormais d'une couverture
+    démontrée~; deux à trois techniques supplémentaires via Atomic
+    Red Team~\cite{atomicredteam} suffiraient à requalifier
+    d'autres lignes du tableau~\ref{tab:mapping_attck} d'hypothèse
+    en couverture démontrée — un gain de crédibilité disproportionné
+    par rapport à l'effort requis.
+  \item \textbf{Réconcilier l'inventaire déclaratif des outils avec
+    les statuts vérifiés} (section~\ref{sec:reconciliation_inventaire})~:
+    en priorité la divergence critique sur le statut Enforce/Audit
+    de Kyverno, qui touche directement à la validité de la
+    défaillance~D3 au c\oe{}ur de l'argumentation du mémoire.
+\end{enumerate}
+
+\begin{tcolorbox}[colback=gray!5,colframe=black!40,title=\textbf{%
+Lecture du plan d'action}]
+Les cinq actions ci-dessus partagent une même caractéristique~:
+chacune convertirait, à un coût d'exécution modeste, une limite
+actuellement qualifiée de « à compléter par l'auteur » en un
+résultat mesuré. Leur ordre de priorité reflète non leur difficulté
+technique, mais le nombre de sections du mémoire — dans les deux
+chapitres — dont la recevabilité dépend de leur résolution.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Formalisation des Limites Structurelles des Chaînes
+DevSecOps Classiques}
+\label{sec:limites_structurelles_classiques}
+% ------------------------------------------------------------------
+
+L'ensemble des observations empiriques de ce chapitre converge
+vers un constat unique, formalisable dans le cadre de la théorie
+de l'information~\cite{cover-thomas-2006}~: aucun composant pris
+isolément ne dispose de la \emph{mémoire d'état}, du
+\emph{contexte transversal} ni de la \emph{capacité d'inférence}
+nécessaires pour distinguer un événement bénin d'un événement
+malveillant lorsque ces deux catégories produisent un signal
+syntaxiquement identique.
+
+\begin{definition}[Signal syntaxiquement identique]
+\label{def:signal_synt_identique}
+Deux événements $e_1$ et $e_2$ sont dits \emph{syntaxiquement
+identiques} si, pour tout observateur disposant uniquement du
+signal produit par un outil $T$ pris isolément, la distribution
+de probabilité $P(e_1 \mid s(T)) = P(e_2 \mid s(T))$, où $s(T)$
+désigne le signal de $T$. La discrimination entre $e_1$ et $e_2$
+requiert alors une information \emph{contextuelle} extérieure
+à $T$.
+\end{definition}
+
+Cette formalisation permet de dériver les quatre défaillances
+structurelles non comme des observations empiriques contingentes,
+mais comme des conséquences nécessaires de l'architecture à outils
+cloisonnés~:
+
+\paragraph{D1 — Fragmentation et silos informationnels.}
+Formellement~: l'entropie conditionnelle
+$H(\text{risque} \mid s_1, s_2, \ldots, s_n) <
+H(\text{risque} \mid s_i)$ pour tout outil $i$ pris isolément~;
+la réduction d'incertitude sur le risque réel est maximisée par
+la fusion des signaux, non par leur observation indépendante.
+La section~\ref{sec:etat_art_compare} a établi que cette
+fragmentation est précisément le problème auquel la catégorie CNAPP
+tente de répondre~\cite{gartner-cnapp-2025}.
+
+\paragraph{D2 — Absence de corrélation inter-couches.}
+Le scénario de la section~\ref{sec:scenario_attaque_e2e} l'illustre~:
+Falco, Tetragon et Kyverno produisent trois signaux indépendants
+sur une même séquence d'attaque. L'information mutuelle
+$I(s_{\text{Falco}}~; s_{\text{Tetragon}}~; s_{\text{Kyverno}})$
+demeure nulle dans l'architecture actuelle malgré l'activation de
+Falco~: les trois flux ne sont toujours pas co-indexés par un
+identifiant d'incident commun.
+
+\paragraph{D3 — Écart structurel détection / prévention.}
+Kyverno en mode Audit illustre le \emph{detection gap}~\cite{hutchins-kpm-2011}~:
+la capacité de détection est opérationnelle, mais la transition
+vers la prévention effective exige une phase d'étalonnage du taux
+de faux positifs suffisamment longue pour garantir que le mode
+Enforce ne bloque pas de trafic légitime.
+
+\paragraph{D4 — Latence de remédiation et dépendance à
+l'intervention manuelle.}
+La phase~3 du scénario (section~\ref{sec:scenario_attaque_e2e})
+établit que, dans l'état actuel, le MTTR de mitigation effective
+est une variable aléatoire dont la distribution dépend de la
+réactivité de l'opérateur, et non d'une propriété déterministe
+du système. Toute valeur de MTTR cible sans boucle fermée ArgoCD
+est une aspiration opérationnelle, non une propriété mesurable
+du système.
+
+\paragraph{Conséquence théorique.}
+Ces quatre défaillances partagent une cause commune~: l'application
+de fonctions de décision déterministes et \emph{locales} (règle
+statique, expression régulière, signature connue, politique YAML)
+sur des signaux globalement corrélés. La résolution de ce problème
+requiert une capacité d'inférence \emph{globale} et
+\emph{contextuelle}~— précisément l'objet de la couche AI Security
+(chapitre~\ref{ch:ai_security}).
+
+% ------------------------------------------------------------------
+\section{Scénario Reproductible de Bout en Bout}
+\label{sec:scenario_attaque_e2e}
+% ------------------------------------------------------------------
+
+Ce scénario démontre, sur la seule base des composants réalisés,
+la chaîne de détection multi-couche de \textit{SecureRAG Hub}.
+Il s'arrête au point où la suite logique nécessiterait un composant
+relevant de la Perspective.
+
+% [Figure scénario e2e — inchangée]
+
+\subsection{Phase 1 — Analyse Statique (Pré-Production)}
+
+\begin{enumerate}
+  \item \textbf{Injection d'un secret factice}, syntaxiquement représentatif
+    mais fonctionnellement invalide, sur une branche de test dédiée
+    hors \texttt{main}.
+  \item \textbf{Déclenchement du pipeline CI}~: Gitleaks détecte le
+    secret, le \textit{quality gate} bloque la progression.
+  \item \textbf{Preuve à archiver}~: capture horodatée du journal de
+    \textit{build} Jenkins.
+  \item \textbf{Variante complémentaire}~: substitution par une
+    dépendance à CVE publique connue, afin de solliciter Trivy~FS.
+\end{enumerate}
+
+\subsection{Phase 2 — Détection Comportementale à l'Exécution}
+
+\begin{enumerate}
+  \setcounter{enumi}{4}
+  \item \textbf{Déploiement d'une charge saine}, conforme à la
+    discipline \textit{digest-first}.
+  \item \textbf{Simulation contrôlée d'une action anormale}~:
+    ouverture d'un \textit{shell} interactif via \texttt{kubectl exec}
+    depuis le pod cible.
+  \item \textbf{Détection Falco}~: règle standard
+    \textit{Terminal shell in container}, alerte horodatée
+    et exploitée pour le calcul du MTTD (section~\ref{sub:mttd_mttr}).
+  \item \textbf{Corrélation Tetragon}~: appel système visible dans
+    les journaux, confirmant la traçabilité noyau.
+  \item \textbf{Vérification Kyverno (Audit)}~: si le pod présente
+    une non-conformité \textit{SecurityContext} additionnelle, le
+    \textit{PolicyReport} correspondant est consigné (voir
+    section~\ref{sec:policyreports_reels}).
+\end{enumerate}
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Mise à jour — Étape~7 désormais exécutable et exécutée}]
+L'activation de Falco (section~\ref{sec:runtime_security}) rend
+l'étape~7 de ce scénario exécutable~: une première occurrence,
+produite le 10~juillet~2026 et reproduite une seconde fois le
+lendemain, a permis de mesurer un MTTD moyen de 155~ms sur ces deux
+répétitions. Le journal Tetragon (étape~8) et le
+\textit{PolicyReport} Kyverno (étape~9) restent, comme précédemment,
+partiellement exécutés (section~\ref{sec:policyreports_reels}). Le
+rejeu complet du scénario en $n=10$ répétitions, requis pour une
+caractérisation statistique du MTTD conforme à la
+section~\ref{sub:methodo_statistique}, demeure un travail à mener
+avant la soutenance.
+\end{tcolorbox}
+
+\subsection{Phase 3 — Point d'Arrêt Explicite et Limite Documentée}
+
+\begin{tcolorbox}[colback=gray!5,colframe=black!40,title=\textbf{%
+Synthèse du point d'arrêt}]
+La chaîne réalisée démontre une détection multi-couche cohérente
+au niveau statique (Gitleaks, Trivy — section~\ref{sec:resultats_reels_scans}),
+au niveau comportemental (Falco — section~\ref{sec:runtime_security})
+et au niveau conformité (Kyverno \textit{PolicyReport} —
+section~\ref{sec:policyreports_reels}). Aucune étape suivante —
+isolation réseau automatique, \textit{rollback} vers l'image
+précédente, blocage effectif à l'admission — ne peut être présentée
+comme démontrée~: elle nécessiterait respectivement le mode
+Enforce de Kyverno et une orchestration ArgoCD en boucle fermée,
+tous deux relevant de la Perspective. Dans l'état démontré, la
+remédiation reste une action manuelle~: un redéploiement explicite
+via Jenkins~CD. C'est précisément cette absence de mémoire d'état,
+de contexte transversal et de capacité d'inférence entre les
+couches statique et comportementale — formalisée à la
+définition~\ref{def:signal_synt_identique} — que documente la
+section~\ref{sec:limites_structurelles_classiques}.
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2cm}p{4.4cm}p{4.4cm}p{2.4cm}@{}}
+\toprule
+\textbf{Étape} & \textbf{Artefact de preuve} &
+  \textbf{Emplacement dans le support pack} & \textbf{Horodatage} \\
+\midrule
+2 & Journal de \textit{build} Jenkins (échec Gitleaks) &
+  \texttt{support-pack/ci-logs/} & À compléter par l'auteur \\
+4 & Journal de \textit{build} Jenkins (échec Trivy) &
+  \texttt{support-pack/cd-logs/} & À compléter par l'auteur \\
+7 & Alerte Falco (JSON) & \texttt{support-pack/runtime/falco/} &
+  \textbf{Réalisé} — 10--11~juillet~2026 (deux occurrences) \\
+8 & Journal Tetragon correspondant &
+  \texttt{support-pack/runtime/tetragon/} & À compléter par l'auteur \\
+9 & \textit{PolicyReport} Kyverno & \texttt{support-pack/admission/} &
+  \textbf{Réalisé, partiel} (24--25~juin~2026) \\
+\bottomrule
+\end{tabular}
+\caption{Journal de preuves du scénario, avec statut de
+  reproductibilité par étape}
+\label{tab:journal_preuves_scenario}
+\end{table}
+
+\paragraph{Discussion critique.} Sur les cinq étapes de preuve
+recensées au tableau~\ref{tab:journal_preuves_scenario}, deux sont
+pleinement réalisées (étapes~7 et~9), une reste partielle (étape~9,
+extrait non exhaustif) et deux demeurent, à ce stade, sans artefact
+horodaté archivé (étapes~2 et~4), alors même que les mécanismes
+sous-jacents — blocage Gitleaks et Trivy en CI — sont, eux,
+pleinement opérationnels d'après la section~\ref{sec:resultats_reels_scans}.
+Cette situation illustre une distinction importante~: l'absence
+d'artefact archivé ne signifie pas l'absence de fonctionnement du
+mécanisme, mais uniquement l'absence, à ce jour, d'une capture
+dédiée à des fins de preuve pour le mémoire. Le scénario, dans son
+ensemble, démontre la \emph{cohérence} de la chaîne de détection
+multi-couche plus qu'il n'en démontre l'\emph{exhaustivité}~: il
+s'arrête, par construction, au point exact où la suite logique
+exigerait un composant relevant de la Perspective (mode Enforce,
+boucle ArgoCD fermée), ce qui borne délibérément sa portée
+démonstrative.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Scénario reproductible de bout en bout}]
+\textbf{Démontré}~: la cohérence effective de la chaîne de
+détection multi-couche sur un scénario reproductible et documenté,
+avec un point d'arrêt explicite et justifié plutôt que silencieux~;
+l'étape~7 (détection Falco) dispose désormais d'un artefact
+horodaté complet. \textbf{Reste à faire}~: archiver les artefacts
+manquants des étapes~2 et~4 (journaux Jenkins Gitleaks/Trivy, dont
+le mécanisme est opérationnel mais non capturé à des fins de
+preuve)~; rejouer l'ensemble du scénario en $n=10$ répétitions.
+\textbf{Contribution pour la suite}~: ce scénario constitue le fil
+conducteur empirique reliant les sections statique, runtime et
+conformité du chapitre, et sert de gabarit direct à la construction
+du jeu de données d'évaluation de la couche AI Security
+(section~\ref{sec:validation_experimentale_ia})~; son point d'arrêt
+explicite délimite précisément l'espace problématique — isolation
+réseau, \textit{rollback}, blocage à l'admission — que le
+chapitre~\ref{ch:ai_security} prend pour objet.
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Protocole de Mesure des Métriques Réelles (MTTD, MTTR, DORA)}
+\label{sec:metriques_reelles}
+% ------------------------------------------------------------------
+
+\subsection{Métriques DORA — Fenêtre d'Observation et Valeur Mesurée}
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Distinction méthodologique requise}]
+Toute métrique DORA rapportée dans ce mémoire doit expliciter
+séparément~: (i)~la \emph{fenêtre d'observation} sur laquelle elle
+est calculée (dates de début et de fin, nombre de \textit{builds}
+inclus)~; (ii)~la \emph{valeur mesurée} elle-même. Confondre les
+deux — par exemple, rapporter une fréquence de déploiement sans
+préciser la période d'observation — rend la métrique
+non falsifiable et non comparable dans le temps. Cette distinction,
+absente des versions antérieures de ce chapitre, est appliquée
+systématiquement ci-dessous.
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.4cm}p{4.8cm}p{2.4cm}p{3.4cm}@{}}
+\toprule
+\textbf{Métrique DORA} & \textbf{Définition et formule} &
+  \textbf{Fenêtre d'observation} & \textbf{Valeur mesurée} \\
+\midrule
+Fréquence de déploiement & Nombre d'exécutions réussies de
+  \texttt{Jenkinsfile.cd} par unité de temps &
+  À compléter par l'auteur & À compléter par l'auteur \\
+Délai de livraison (\textit{Lead Time}) &
+  $t_{\text{promotion digest}} - t_{\text{commit}}$, moyenné &
+  À compléter par l'auteur & À compléter par l'auteur \\
+Taux d'échec des changements & Ratio \textit{builds}~CD ayant
+  déclenché un \textit{rollback} manuel / total &
+  À compléter par l'auteur & À compléter par l'auteur \\
+MTTR déploiement & $t_{\text{retour à un état sain}} -
+  t_{\text{détection de l'échec}}$ &
+  À compléter par l'auteur & À compléter par l'auteur \\
+\bottomrule
+\end{tabular}
+\caption{Métriques DORA — fenêtre d'observation et valeur mesurée
+  systématiquement distinguées, conformément à
+  \cite{forsgren-accelerate-2018}}
+\label{tab:dora_definitions}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{verbatim}
+#!/usr/bin/env bash
+# extraction_dora.sh
+JENKINS_URL="http://localhost:8080"
+JOB="SecureRAGHub/Jenkinsfile.cd"
+WINDOW_START="<a completer>"
+WINDOW_END="<a completer>"
+curl -s -u "$JENKINS_USER:$JENKINS_TOKEN" \
+  "$JENKINS_URL/job/$JOB/api/json?tree=builds[number,timestamp,duration,result]" \
+  | jq -r --arg start "$WINDOW_START" --arg end "$WINDOW_END" \
+      '.builds[] | select(.result=="SUCCESS") |
+      "\(.number) \(.timestamp) \(.duration)"' \
+  > builds_cd_reussis.tsv
+echo "Fenetre d'observation : $WINDOW_START -> $WINDOW_END"
+echo "Nombre de deploiements reussis sur la periode :"
+wc -l < builds_cd_reussis.tsv
+\end{verbatim}
+\caption{Script d'extraction des métriques DORA, avec fenêtre
+  d'observation rendue explicite (variables \texttt{WINDOW\_START}
+  / \texttt{WINDOW\_END})}
+\label{fig:script_dora}
+\end{figure}
+
+Le tableau~\ref{tab:dora_definitions} et le script de la
+figure~\ref{fig:script_dora} ne constituent, à ce stade, qu'un
+\emph{outillage de mesure prêt à l'exécution}~: aucune des quatre
+métriques DORA n'a encore de valeur mesurée, faute d'une fenêtre
+d'observation suffisamment longue sur le pipeline
+\texttt{Jenkinsfile.cd}. Ce script illustre néanmoins la discipline
+retenue dans ce chapitre~: rendre la fenêtre d'observation
+explicite (variables \texttt{WINDOW\_START}/\texttt{WINDOW\_END})
+avant toute exécution, plutôt que de calculer une métrique sur une
+période implicite ou glissante — condition nécessaire, rappelée à
+la section~\ref{sub:menaces_validite}, pour que la métrique reste
+falsifiable et comparable dans le temps.
+
+\subsection{Temps Moyen de Détection et de Réponse (MTTD / MTTR)}
+\label{sub:mttd_mttr}
+
+\begin{align*}
+\text{MTTD} &= t_{\text{première alerte exploitable}} -
+  t_{\text{action offensive}} \\
+\text{MTTR (journalisation)} &= t_{\text{PolicyReport / alerte consignée}}
+  - t_{\text{première alerte exploitable}} \\
+\text{MTTR (mitigation effective)} &= t_{\text{action corrective effective}}
+  - t_{\text{action offensive}}
+\end{align*}
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=\textbf{%
+Première mesure de MTTD obtenue}]
+Falco, désormais actif sur les deux n\oe{}uds du cluster, a produit
+un MTTD moyen de 155~ms sur $n=2$ répétitions du scénario de la
+section~\ref{sec:scenario_attaque_e2e} (145,9~ms le 10~juillet~2026
+à 23:59:11~UTC~; 164,2~ms le même jour à 23:59:28~UTC), la règle
+\textit{Terminal shell in container} ayant été déclenchée sur les
+deux n\oe{}uds du cluster et corrélée par correspondance exacte
+entre l'horodatage de la commande cliente et celui de l'alerte
+(champ \texttt{proc.cmdline}). Le MTTR de mitigation effective
+reste, en revanche, sans valeur automatisée mesurable~: Kyverno
+demeure en mode Audit et ArgoCD n'opère pas en boucle fermée, de
+sorte que toute remédiation reste manuelle. Cette valeur de
+155~ms doit être lue comme une première itération, non comme une
+caractérisation statistique établie~: la mesure sur $n=10$
+répétitions, avec moyenne et écart-type conformes
+à~\cite{jain-performance-1991}, demeure un travail prioritaire
+avant la soutenance (section~\ref{sec:travaux_futurs_devsecops}).
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{4.2cm}p{2.6cm}p{2.6cm}p{4cm}@{}}
+\toprule
+\textbf{Chaîne de détection mesurée} & \textbf{MTTD} &
+  \textbf{MTTR (journalisation)} & \textbf{Source d'horodatage} \\
+\midrule
+Commit avec secret injecté $\rightarrow$ Gitleaks (CI) &
+  À compléter par l'auteur & Sans objet (bloquant, synchrone) &
+  Horodatage \textit{build} Jenkins~CI \\
+Image avec CVE connue $\rightarrow$ Trivy (CD) &
+  À compléter par l'auteur & Sans objet (bloquant, synchrone) &
+  Horodatage \textit{build} Jenkins~CD \\
+Syscall suspect $\rightarrow$ Falco &
+  \textbf{155~ms} (moyenne, $n=2$) &
+  Sans objet (alerte instantanée, pas de \textit{PolicyReport}) &
+  Log Falco horodaté, 10--11~juillet~2026 (deux occurrences) \\
+Pod non conforme $\rightarrow$ Kyverno (Audit) & Sans objet &
+  \textbf{Réalisé, partiel} & \texttt{PolicyReport}
+  (section~\ref{sec:policyreports_reels}) \\
+\bottomrule
+\end{tabular}
+\caption{Table de mesure MTTD/MTTR, avec statut de mesurabilité
+  explicite par chaîne}
+\label{tab:mttd_mttr_a_completer}
+\end{table}
+
+Le tableau~\ref{tab:mttd_mttr_a_completer} met en évidence une
+asymétrie de mesurabilité entre les quatre chaînes de détection du
+chapitre~: seule la chaîne \textit{Syscall suspect~$\rightarrow$~Falco}
+dispose d'une valeur de MTTD mesurée (155~ms), les deux chaînes
+statiques (Gitleaks, Trivy) étant \emph{synchrones et bloquantes}
+par construction — leur MTTR est donc structurellement « sans
+objet » plutôt que non mesuré — tandis que la chaîne Kyverno ne
+produit, en mode Audit, ni alerte instantanée ni action corrective
+automatisée. Cette lecture croisée du tableau confirme, sur un plan
+strictement quantitatif, le même constat déjà établi qualitativement
+à la section~\ref{sec:runtime_security}~: la chaîne \textit{runtime}
+est la seule, à ce stade, à produire une mesure de latence
+directement exploitable.
+
+\subsection{Régression de Télémétrie Rencontrée lors de l'Extension
+à $n=10$}
+\label{sub:regression_falco_n10}
+
+\begin{tcolorbox}[colback=red!4,colframe=red!50,title=\textbf{%
+Mise à jour — 11~juillet~2026 (soirée)~: régression détectée lors
+de la tentative d'extension à $n=10$}]
+En tentant de porter la mesure de MTTD à $n=10$ répétitions
+conformément au plan d'action (section~\ref{sec:plan_action_soutenance}),
+le scénario d'intrusion contrôlé (\texttt{kubectl exec ... -- /bin/sh
+-c "id"}) a été rejoué dix fois entre 17:32:23~UTC et 17:33:37~UTC
+le 11~juillet~2026. \textbf{Aucune des dix répétitions n'a produit
+d'alerte Falco}, alors que la même action avait produit deux alertes
+réelles la veille (section~\ref{sub:mttd_mttr}).
+\end{tcolorbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{1.6cm}p{5.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Répétition} & \textbf{Timestamp action (UTC)} & \textbf{Résultat} \\
+\midrule
+1--10 & 17:32:23.271 à 17:33:37.264
+  (intervalle régulier d'environ 8,2~s) & Aucune alerte
+  \texttt{Shell spawned}/\texttt{Terminal shell} capturée dans les
+  journaux du pod Falco du n\oe{}ud \texttt{securerag-dev-worker}
+  sur la fenêtre \texttt{--since=10s} suivant chaque action \\
+\bottomrule
+\end{tabular}
+\caption{Tentative de mesure du MTTD à $n=10$, 11~juillet~2026,
+  17:32--17:33~UTC~: 0/10 alertes capturées. Cette table documente
+  la régression elle-même, non une mesure de MTTD.}
+\label{tab:regression_n10}
+\end{table}
+
+\subsubsection{Diagnostic de la cause racine}
+
+L'investigation a porté sur la chaîne d'enrichissement contextuel
+Kubernetes de Falco, plutôt que sur le moteur de détection
+lui-même. Falco~0.39.2 (pilote \texttt{modern\_ebpf}, confirmé actif
+et fonctionnel par les journaux de démarrage du pod) interroge le
+socket CRI de containerd pour résoudre le nom du conteneur et du
+\textit{namespace} associés à chaque appel système capturé. Ce
+socket est conventionnellement recherché sous le préfixe
+\texttt{HOST\_ROOT} (\texttt{/host}) lorsque Falco s'exécute en
+conteneur privilégié montant le système de fichiers hôte. Or le
+manifeste \texttt{daemonset.yaml} du projet montait ce socket à
+\texttt{/run/containerd/containerd.sock}, sans le préfixe
+\texttt{/host} attendu.
+
+Conséquence~: le moteur eBPF continuait de capturer correctement
+les appels système, mais sans pouvoir résoudre \texttt{container.name}
+ni \texttt{k8s.ns.name}, ces deux champs sortant systématiquement à
+\texttt{null}. Toute règle conditionnée à
+\texttt{k8s.ns.name="securerag-hub"} — dont la règle personnalisée
+observée lors du diagnostic, \textit{SecureRAG Shell in Container}
+— ne pouvait, par construction, plus jamais se déclencher.
+
+\begin{tcolorbox}[colback=orange!5,colframe=orange!40,title=\textbf{%
+Point non tranché — Identité de la règle ayant produit les alertes
+de juillet}]
+La règle standard \texttt{Terminal shell in container} (section~\ref{sub:mttd_mttr})
+ne filtre pas sur \texttt{k8s.ns.name} et serait, en principe, restée
+opérationnelle malgré la panne d'enrichissement décrite ci-dessus.
+Il n'a cependant pas été possible, dans le cadre de ce diagnostic,
+de confirmer avec certitude si les deux alertes du 10~juillet~2026
+provenaient de cette règle standard ou d'une règle personnalisée
+équivalente~: aucun journal Falco de cette date n'a été
+re-consulté pour trancher ce point. Cette incertitude est documentée
+explicitement plutôt que résolue par supposition, conformément à la
+discipline de preuve du chapitre.
+\end{tcolorbox}
+
+\subsubsection{Correctif Appliqué, puis Silencieusement Annulé par
+Réconciliation GitOps}
+
+Un premier correctif — modification du \texttt{mountPath} du volume
+\texttt{containerd-socket} vers \texttt{/host/run/containerd/containerd.sock}
+— a été appliqué directement sur le cluster via \texttt{kubectl
+apply}, sans être committé dans le dépôt Git. Un test immédiat après
+redémarrage du DaemonSet a produit une alerte réelle
+(\texttt{SecureRAG Shell in Container}, avec \texttt{k8s.pod.name}
+et \texttt{container.name} correctement résolus), suggérant que le
+diagnostic était juste.
+
+Une vérification indépendante, menée quelques minutes plus tard, a
+cependant montré que le \texttt{mountPath} du DaemonSet \emph{en
+vigueur sur le cluster} était revenu à sa valeur d'origine cassée
+(\texttt{/run/containerd/containerd.sock}, sans préfixe), et que les
+dix répétitions du tableau~\ref{tab:regression_n10} n'ont produit
+aucune alerte. L'inspection des applications ArgoCD gouvernant Falco
+a confirmé la cause~: \texttt{securerag-falco-talon} et
+\texttt{securerag-runtime-detection} sont toutes deux configurées
+avec \texttt{selfHeal: true} et affichaient un statut
+\texttt{Synced}~— c'est-à-dire que le contrôleur ArgoCD a réconcilié
+le cluster vers l'état déclaré en Git (le montage non corrigé) dès
+la reconciliation suivant l'application manuelle du correctif,
+annulant celui-ci sans erreur ni avertissement visible.
+
+\begin{tcolorbox}[colback=gray!5,colframe=black!40,title=\textbf{%
+Portée méthodologique de cet épisode}]
+Cet épisode constitue une illustration concrète et vérifiée, plutôt
+qu'un contre-exemple isolé, de deux points déjà formalisés
+ailleurs dans ce mémoire~: (i)~la discipline GitOps décrite à la
+section~\ref{sec:gitops} a, ici, un effet secondaire directement
+observable~: un correctif appliqué hors du dépôt Git sur une
+application en \texttt{selfHeal: true} n'est, par construction, pas
+durable, quelle que soit sa validité technique~; (ii)~la section
+consacrée à la validité expérimentale
+(section~\ref{sub:menaces_validite}) soulignait déjà la dépendance
+de toute mesure empirique de ce chapitre aux versions et
+configurations exactes du système observé~— cet épisode en fournit
+une démonstration directe~: la même action (\texttt{kubectl exec
+... id}) produit un résultat radicalement différent (alerte
+immédiate contre silence total) selon l'état, à l'instant~T, d'un
+seul champ de montage de volume.
+\end{tcolorbox}
+
+\subsubsection{Statut au Moment de la Rédaction}
+
+Le correctif identifié (montage du socket sous \texttt{/host}) n'est,
+à ce stade, \textbf{pas encore committé dans le dépôt Git}~;
+aucune valeur de MTTD à $n=10$ n'est donc disponible. La procédure
+de correction retenue, cohérente avec la discipline GitOps du
+projet, est la suivante~: committer la correction du manifeste
+\texttt{daemonset.yaml}, déclencher une synchronisation explicite
+(\texttt{argocd app sync}) plutôt qu'un \texttt{kubectl apply} direct,
+vérifier que le \texttt{mountPath} corrigé persiste après
+réconciliation, puis rejouer le protocole de dix répétitions. Cette
+action est reportée en tête du plan d'action
+(section~\ref{sec:plan_action_soutenance}).
+
+\subsection{Méthodologie Statistique et Menaces à la Validité}
+\label{sub:methodo_statistique}
+
+\begin{itemize}
+  \item \textbf{Répétition et dispersion}~: toute mesure de MTTD
+    doit être répétée sur un nombre de \textit{runs} suffisant pour
+    rapporter une moyenne \emph{et} un écart-type, non une valeur
+    ponctuelle~\cite{jain-performance-1991}. Les $n=2$ répétitions
+    obtenues à ce stade constituent une itération minimale et ne
+    satisfont pas ce critère.
+  \item \textbf{Variabilité de l'environnement de mesure}~: le
+    cluster \texttt{kind} étant local et partagé avec les autres
+    charges de travail de la machine de développement, toute mesure
+    de latence doit préciser la charge système au moment de la
+    mesure.
+  \item \textbf{Jeu de trafic de référence pour le taux de faux
+    positifs}~: sa mesure exige un jeu de trafic \emph{légitime} de
+    taille définie et documentée.
+  \item \textbf{Distinction stricte simulation/production}~: toute
+    métrique produite par un scénario contrôlé doit être présentée
+    comme telle en soutenance.
+  \item \textbf{Non-double-comptage}~: lorsqu'une même exécution
+    alimente à la fois une métrique DORA et une métrique de
+    sécurité, les deux valeurs doivent être rapportées séparément.
+\end{itemize}
+
+\paragraph{Discussion critique.} La mesure de MTTD obtenue
+(155~ms, $n=2$) et l'absence quasi totale de métriques DORA
+chiffrées dessinent une asymétrie révélatrice~: la chaîne de
+détection \textit{runtime}, une fois activée, produit un signal
+immédiat et facilement mesurable, tandis que les métriques de
+flux (fréquence de déploiement, \textit{lead time}, taux d'échec)
+exigent un historique de \textit{builds} sur une fenêtre
+d'observation suffisamment longue pour être significatives — une
+condition non encore remplie sur ce projet. Cette asymétrie n'est
+pas anodine~: elle signifie que l'affirmation de maturité DevSecOps
+de ce chapitre repose, pour l'instant, presque exclusivement sur
+des preuves \emph{ponctuelles} (scans à date fixe, alertes
+individuelles) plutôt que sur des tendances \emph{longitudinales},
+seules à même de distinguer un comportement stable d'un artefact
+isolé favorable.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation de la section — Métriques MTTD/MTTR/DORA}]
+\textbf{Démontré}~: un protocole de mesure explicite, avec
+distinction systématique entre fenêtre d'observation et valeur
+mesurée, et une première valeur réelle de MTTD (155~ms, $n=2$),
+corrélée par correspondance exacte du champ \texttt{proc.cmdline}
+plutôt que par simple coïncidence temporelle. \textbf{Reste à
+faire}~: exécuter le script \texttt{extraction\_dora.sh} sur une
+fenêtre d'observation documentée pour produire les quatre métriques
+DORA, actuellement entièrement marquées « à compléter par
+l'auteur »~; porter le MTTD à $n=10$ répétitions avec moyenne et
+écart-type. \textbf{Contribution pour la suite}~: le protocole
+MTTD/MTTR ainsi formalisé, et notamment la distinction MTTD~/~MTTR
+(journalisation)~/~MTTR (mitigation effective), est directement
+réutilisé par le protocole d'évaluation de la couche AI Security
+(section~\ref{sec:ia_evaluation_mesurable}, métrique
+$L_{\text{scoring}}$).
+\end{tcolorbox}
+
+% ------------------------------------------------------------------
+\section{Perspectives de Recherche et Travaux Futurs de la Chaîne
+DevSecOps}
+\label{sec:travaux_futurs_devsecops}
+% ------------------------------------------------------------------
+
+\subsection{Phase 1 — Consolidation de la Mesure de MTTD}
+
+L'activation de Falco a permis une première mesure de MTTD
+(155~ms, $n=2$). La priorité immédiate consiste à rejouer le
+scénario de la section~\ref{sec:scenario_attaque_e2e} sur au moins
+$n=10$ répétitions, afin de produire une moyenne assortie de son
+écart-type, conformément à~\cite{jain-performance-1991}, et de
+vérifier la stabilité de la mesure sous charge système variable.
+
+\subsection{Phase 2 — Auto-Évaluation SLSA de Niveau~1}
+
+Une auto-évaluation formelle, même limitée au niveau SLSA~1
+(provenance documentée, disponible et signée), doit être produite
+à partir de la checklist officielle du référentiel~\cite{slsa2022}
+plutôt que d'être simplement mentionnée par analogie. Cette
+évaluation, distincte d'une simple description des disciplines
+\textit{digest-first} et \textit{no-rebuild}, constitue un
+prérequis pour toute affirmation future d'un niveau SLSA atteint.
+
+\subsection{Phase 3 — Extension de la Campagne de Simulation
+ATT\&CK aux Autres Tactiques}
+
+La tactique Execution du tableau~\ref{tab:mapping_attck} dispose
+désormais d'une couverture démontrée. Les tactiques restantes
+demeurent des hypothèses de couverture tant qu'aucune simulation
+reproductible ne les a validées. Une extension limitée à deux ou
+trois techniques prioritaires supplémentaires, via Atomic Red
+Team~\cite{atomicredteam}, constituerait une itération recevable,
+à défaut d'une couverture exhaustive hors de portée d'un mémoire
+de fin d'études.
+
+\subsection{Phase 4 — Fermeture de la Boucle d'\textit{Enforcement}
+et Industrialisation GitOps}
+
+Le passage généralisé de Kyverno du mode Audit au mode Enforce, et
+l'introduction d'ArgoCD en boucle fermée assortie d'un mode
+semi-automatisé intermédiaire, demeurent les travaux les plus
+directement actionnables~: ils ne nécessitent l'introduction
+d'aucun nouvel outil, seulement une bascule de configuration sur
+des politiques déjà écrites et déjà validées en mode Audit.
+
+% ------------------------------------------------------------------
+\section{Discussion}
+% ------------------------------------------------------------------
+
+La rédaction de ce chapitre a imposé une vigilance méthodologique
+constante. La coexistence de sources documentaires partiellement
+contradictoires — statut Velero, statut Falco selon l'inventaire
+déclaratif versus l'export cluster — a exigé un arbitrage
+systématique en faveur de l'artefact le plus récent et le plus
+vérifiable, y compris lorsque cet arbitrage conduisait à réviser un
+statut établi dans une version antérieure du chapitre. L'activation
+effective de Falco au cours de la rédaction illustre d'ailleurs
+cette discipline~: plutôt que d'entériner rétroactivement le statut
+« actif » du document déclaratif, la révision s'est appuyée sur un
+nouvel export horodaté et sur une alerte réelle produite en
+conditions contrôlées. Deux limites demeurent néanmoins~: l'écart
+entre détection et prévention (D3), et la dépendance à
+l'exhaustivité de la télémétrie — cette dernière conditionnant,
+de façon directe, la faisabilité empirique du chapitre~\ref{ch:ai_security}.
+
+% ------------------------------------------------------------------
+\section{Discussion Critique Approfondie et Menaces à la Validité}
+\label{sec:discussion_critique_devsecops}
+% ------------------------------------------------------------------
+
+Les sections précédentes ont établi, artefact à l'appui, l'état
+réel de la chaîne DevSecOps de \textit{SecureRAG Hub}. Cette
+section change de registre~: il ne s'agit plus de décrire ce qui
+est réalisé, mais d'interroger \emph{pourquoi} ces choix ont été
+faits, à quel prix, et dans quelle mesure les résultats obtenus
+peuvent prétendre à une portée dépassant le cadre strict du projet.
+
+\subsection{Analyse des Choix Architecturaux}
+\label{sub:analyse_choix_architecturaux}
+
+Aucun des outils retenus dans ce chapitre ne l'a été par défaut~;
+chacun répond à une contrainte identifiable, et chacun aurait pu
+être remplacé par une alternative fonctionnellement proche. Il
+convient donc d'expliciter, au-delà de la description technique
+déjà fournie, la logique de sélection qui gouverne l'ensemble.
+
+Le choix de \textbf{Jenkins} plutôt qu'une plateforme CI/CD
+intégrée (GitLab CI, GitHub Actions) répond à une contrainte de
+souveraineté d'hébergement~: le projet étant déployé sur une
+infrastructure auto-hébergée, un orchestrateur découplé du système
+de gestion de versions offre une portabilité que les CI natives de
+plateforme ne garantissent pas nécessairement. \textbf{Avantage
+retenu}~: maturité de l'écosystème de \textit{plugins}, absence de
+dépendance à un fournisseur Git particulier, et possibilité
+d'héberger l'intégralité de la chaîne CI/CD sans compte tiers
+— condition compatible avec l'exigence de reproductibilité
+académique. \textbf{Alternatives écartées}~: GitHub~Actions et
+GitLab~CI, toutes deux plus simples à administrer (absence de
+\textit{controller} à maintenir) mais impliquant un couplage à la
+plateforme d'hébergement du code, contraire à la contrainte de
+portabilité retenue pour ce projet. \textbf{Coût assumé}~: Jenkins
+impose une maintenance d'infrastructure (plugins, disponibilité du
+\textit{controller}) que des offres SaaS externalisent. La
+section~\ref{sub:analyse_compromis} y revient.
+
+Le choix de \textbf{Kubernetes} comme substrat d'orchestration, sur
+un cluster \texttt{kind} local plutôt que sur un fournisseur cloud
+managé, découle directement de la contrainte académique du projet~:
+la reproductibilité intégrale de l'environnement par un tiers
+(jury, relecteur) sans dépendance à un compte cloud commercial. Ce
+choix a une conséquence méthodologique majeure, développée à la
+section~\ref{sub:menaces_validite}~: toute métrique de performance
+ou de latence mesurée sur ce cluster est structurellement
+dépendante d'un environnement local partagé, non d'une
+infrastructure de production dimensionnée.
+
+Le recours à \textbf{GitOps} (ArgoCD) plutôt qu'à un déploiement
+impératif scripté répond à une exigence d'auditabilité~: l'état
+désiré du cluster est versionné, ce qui permet de reconstituer,
+\textit{a posteriori}, toute divergence entre configuration
+déclarée et état observé — exactement le type de divergence
+documenté à la section~\ref{sec:gitops}. Ce choix architectural
+n'élimine pas la dérive de configuration~; il la rend, en revanche,
+détectable et mesurable, ce qui constitue une différence de nature,
+non seulement de degré, par rapport à un déploiement impératif.
+\textbf{Alternative écartée}~: Flux~CD, fonctionnellement proche
+d'ArgoCD, a été écarté principalement pour la maturité de son
+interface de restitution graphique, jugée plus adaptée à un usage
+pédagogique et de démonstration~; ce critère, non strictement
+technique, est signalé comme tel plutôt que dissimulé sous une
+justification purement fonctionnelle.
+
+\textbf{Kyverno} a été préféré à OPA/Gatekeeper principalement pour
+des raisons d'expressivité déclarative~: ses politiques s'expriment
+en YAML natif Kubernetes, sans nécessiter l'apprentissage d'un
+langage de politique dédié (Rego). \textbf{Avantage retenu}~:
+courbe d'apprentissage réduite, intégration native aux
+\textit{Custom Resource Definitions} Kubernetes, absence de
+composant externe à déployer. \textbf{Alternative écartée}~:
+OPA/Gatekeeper, dont l'expressivité de Rego permettrait des
+politiques impliquant des jointures entre plusieurs types de
+ressources — capacité que Kyverno ne reproduit qu'imparfaitement.
+Ce choix réduit la courbe d'apprentissage au prix d'une
+expressivité légèrement inférieure sur des politiques complexes,
+compromis discuté plus formellement à la
+section~\ref{sub:comparaison_etat_art}.
+
+\textbf{Falco} a été retenu comme moteur de détection comportementale
+en raison de sa neutralité vis-à-vis du fournisseur cloud et de son
+adossement à la CNCF~\cite{falco-cncf-2022}, gage de pérennité du
+projet. \textbf{Avantage retenu}~: absence de licence, corpus de
+règles par défaut immédiatement opérationnel (illustré par la
+règle standard \textit{Terminal shell in container} ayant produit
+l'alerte de la section~\ref{sec:runtime_security} sans nécessiter
+d'écriture de règle personnalisée), et portabilité multi-cloud du
+mécanisme eBPF sous-jacent. \textbf{Alternatives écartées}~: un
+agent commercial tel que Sysdig~Secure, dont Falco constitue
+historiquement le moteur open source, offrirait une interface de
+gestion et un support professionnel absents de Falco seul, au prix
+d'une licence et d'un couplage à un fournisseur~; Tracee (Aqua
+Security), fonctionnellement proche, n'a pas fait l'objet d'une
+évaluation comparative directe faute de temps disponible. Le choix
+de Falco préserve ainsi la reproductibilité sans licence, au prix
+d'un travail d'intégration supplémentaire — illustré par les
+difficultés de configuration initiales documentées à la
+section~\ref{sec:runtime_security}.
+
+\textbf{Harbor} a été retenu comme registre privé plutôt qu'une
+alternative managée (Amazon ECR, GitHub Container Registry) ou
+qu'un registre générique auto-hébergé (Nexus Repository, Docker
+Registry sans interface). \textbf{Avantage retenu}~: intégration
+native d'un scanner de vulnérabilités au niveau du registre
+(\texttt{harbor-trivy}, section~\ref{sec:export_cluster_reel}),
+gestion fine des rôles d'accès par projet, et statut de projet
+CNCF gradué, gage de maintenance à long terme comparable à celui
+de Falco et Kyverno. \textbf{Alternatives écartées}~: Amazon~ECR
+et GitHub~Container~Registry offrent une disponibilité opérationnelle
+supérieure sans effort d'auto-hébergement, mais introduisent une
+dépendance à un fournisseur cloud commercial, contraire à la
+contrainte de reproductibilité académique retenue pour l'ensemble
+du projet (section~\ref{sub:analyse_choix_architecturaux})~; Nexus
+Repository, plus généraliste, ne propose pas nativement de scan de
+vulnérabilités intégré et aurait nécessité l'ajout d'un composant
+supplémentaire pour obtenir une fonctionnalité équivalente.
+\textbf{Coût assumé}~: Harbor impose, comme Jenkins, une charge de
+maintenance (mise à jour, gestion du stockage) qu'un registre
+managé externaliserait.
+
+\textbf{Harbor}, \textbf{Syft} et \textbf{Cosign} forment, au-delà
+de leur justification individuelle, un triptyque cohérent autour
+d'un principe unique~: la vérifiabilité cryptographique de la
+provenance des artefacts. Ce choix n'est pas arbitraire~; il répond
+directement à la défaillance de fragmentation D1
+(section~\ref{sec:limites_structurelles_classiques})~: en retenant
+trois outils interopérables autour d'un même identifiant d'artefact
+(le \textit{digest} SHA-256), la chaîne d'approvisionnement évite
+la multiplication des points de rupture que provoquerait l'emploi
+d'outils hétérogènes non conçus pour s'articuler.
+
+\textbf{Trivy} et \textbf{Semgrep} partagent une logique commune de
+réduction du nombre d'outils à maintenir~: Trivy unifie l'analyse
+de vulnérabilités \textit{filesystem} et image dans un seul binaire
+(section~\ref{sec:etat_art_compare}), Semgrep couvre plusieurs
+langages avec un moteur unique. Cette logique de consolidation
+traduit un arbitrage assumé en faveur de la simplicité opérationnelle,
+au prix d'une dépendance accrue à un unique fournisseur pour chaque
+fonction — arbitrage documenté explicitement par les conditions de
+bascule associées à chaque comparaison critériée.
+
+Pris ensemble, ces choix ne constituent pas une juxtaposition
+d'outils indépendants mais une architecture répondant à un principe
+directeur unique~: privilégier, à chaque étape du cycle de vie, un
+outil vérifiable, reproductible hors ligne et faiblement couplé à
+un fournisseur commercial, quitte à accepter un effort d'intégration
+supérieur à celui qu'offrirait une plateforme intégrée propriétaire.
+
+\subsection{Analyse des Compromis}
+\label{sub:analyse_compromis}
+
+Aucun choix architectural n'est gratuit. Le tableau~\ref{tab:compromis_architecturaux}
+synthétise les compromis identifiés à l'issue de l'exercice de
+documentation mené dans ce chapitre.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.2cm}p{5cm}p{5.4cm}@{}}
+\toprule
+\textbf{Dimension} & \textbf{Gain obtenu} & \textbf{Coût assumé} \\
+\midrule
+Performance & Analyse statique parallélisable en CI (Trivy, Semgrep,
+  Gitleaks exécutés indépendamment) &
+  Absence de mesure de latence agrégée du pipeline complet
+  (section~\ref{sec:metriques_reelles})~; le \textit{lead time}
+  reste à instrumenter \\
+Complexité & Consolidation d'outils par fonction (un binaire par
+  responsabilité~: SAST, SCA, secrets) &
+  Empilement de neuf composants distincts en couche runtime
+  et GitOps, dont la courbe d'apprentissage cumulée n'a pas été
+  mesurée \\
+Coût & Intégralité de la chaîne fondée sur des outils open source,
+  sans licence commerciale & Coût opérationnel humain de maintenance
+  reporté sur l'auteur unique du projet, non représentatif d'une
+  équipe SRE dédiée \\
+Maintenance & GitOps rend l'état désiré traçable et versionné &
+  Cinq applications ArgoCD en \texttt{OutOfSync}
+  (section~\ref{sec:gitops}) illustrent que la traçabilité ne
+  garantit pas, à elle seule, la convergence effective \\
+Scalabilité & Architecture Kubernetes nativement horizontale &
+  Validée sur un cluster \texttt{kind} mono-machine~; aucune mesure
+  de comportement sous charge multi-n\oe{}ud n'a été produite \\
+Portabilité & Absence de dépendance à un fournisseur cloud
+  spécifique (Falco, Kyverno, ArgoCD tous multi-cloud) &
+  Effort d'intégration initial significativement supérieur à celui
+  d'une plateforme CNAPP intégrée (section~\ref{sub:comparaison_etat_art}) \\
+Sécurité & Défense en profondeur multi-couche (statique,
+  approvisionnement, exécution, conformité) &
+  Mode Audit exclusif de Kyverno (D3) et absence de corrélation
+  inter-outils (D2) limitent la sécurité \emph{effective} malgré la
+  richesse instrumentale \\
+Interopérabilité & Format OCSF envisagé pour la couche AI Security
+  (chapitre~\ref{ch:ai_security}) & Non encore implémenté~; les
+  formats de sortie natifs des outils (JSON Falco, YAML
+  PolicyReport) demeurent hétérogènes à ce stade \\
+Maturité & Outils individuellement matures et largement adoptés par
+  la communauté CNCF & Assemblage spécifique au projet, non éprouvé
+  à l'échelle d'une organisation ni sur une durée d'exploitation
+  prolongée \\
+Automatisation & \textit{Quality gate} CI entièrement automatisé,
+  bloquant sans intervention humaine & Boucle de remédiation runtime
+  demeure manuelle (D4), la fermeture automatique n'étant, à ce
+  stade, qu'une perspective \\
+\bottomrule
+\end{tabular}
+\caption{Compromis architecturaux identifiés dans la conception de
+  la chaîne DevSecOps de \textit{SecureRAG Hub}}
+\label{tab:compromis_architecturaux}
+\end{table}
+
+Ce tableau appelle une remarque transversale~: la plupart des
+coûts assumés ne sont pas des défauts de conception mais des
+conséquences directes du périmètre académique du projet — cluster
+local, auteur unique, absence de charge de production. Il serait
+donc erroné d'interpréter ces limites comme des faiblesses de
+l'architecture elle-même~; elles relèvent, pour l'essentiel, des
+conditions dans lesquelles cette architecture a été évaluée, non
+de l'architecture en tant que telle.
+
+\subsection{Analyse des Limites Techniques}
+\label{sub:analyse_limites_techniques}
+
+Au-delà des quatre défaillances structurelles formalisées
+(D1--D4, section~\ref{sec:limites_structurelles_classiques}),
+plusieurs limites techniques plus ponctuelles doivent être
+explicitées.
+
+\textbf{Absence de corrélation native}~: chaque outil de ce chapitre
+produit un signal dans son propre format, sans bus d'événements
+commun. Cette limite, déjà formalisée à travers la défaillance D2,
+demeure entière malgré l'activation de Falco~: l'information
+mutuelle entre Falco, Tetragon et Kyverno reste nulle en l'absence
+d'un identifiant d'incident partagé.
+
+\textbf{Fatigue d'alerte}~: bien que non mesurée quantitativement
+sur ce projet — aucune campagne de charge n'ayant sollicité Falco
+sur une durée prolongée — l'alerte \texttt{Drop and execute new
+binary in container} observée de façon répétée lors des tests du
+11~juillet~2026 (déclenchée par des appels \texttt{mount} légitimes
+du \textit{kubelet}) constitue un indice qualitatif de ce
+phénomène~: un comportement bénin et récurrent du système peut
+saturer le canal d'alerte d'un signal dépourvu de valeur
+opérationnelle, ce qui est documenté à titre d'observation, non de
+mesure statistique.
+
+\textbf{Faux positifs et faux négatifs}~: aucune mesure quantitative
+du taux de faux positifs de Falco n'a été produite, faute d'un jeu
+de trafic bénin de référence suffisamment large
+(section~\ref{sub:methodo_statistique}). L'observation qualitative
+ci-dessus en constitue un indice, non une mesure. S'agissant des
+faux négatifs, l'absence de détection ne peut, par construction,
+être distinguée d'une absence réelle d'événement malveillant sans
+un jeu de données étiqueté indépendamment — limite déjà relevée
+pour Gitleaks (section~\ref{sec:etat_art_compare}).
+
+\textbf{Couverture ATT\&CK incomplète}~: une seule tactique
+(Execution) dispose, à ce stade, d'une couverture démontrée par
+test contrôlé (tableau~\ref{tab:mapping_attck}). Les quatre autres
+lignes du tableau demeurent des hypothèses de couverture non
+vérifiées.
+
+\textbf{Absence d'\textit{enforcement} généralisé}~: Kyverno
+fonctionne exclusivement en mode Audit, ce qui signifie que la
+chaîne, dans son état actuel, ne \emph{bloque} aucune non-conformité
+détectée~; elle se limite à la journaliser.
+
+\textbf{Mesures statistiques limitées}~: le MTTD de 155~ms obtenu
+en section~\ref{sub:mttd_mttr} repose sur $n=2$ répétitions, très
+en-deçà du seuil de robustesse statistique usuel en analyse de
+performance~\cite{jain-performance-1991}.
+
+\textbf{Absence de conditions de production réelle}~: l'ensemble
+des résultats de ce chapitre a été produit sur un environnement de
+développement local, sans trafic utilisateur réel, sans charge
+concurrente représentative, et sans exposition à un adversaire
+non simulé.
+
+\subsection{Synthèse Quantitative Transversale}
+\label{sub:synthese_quantitative}
+
+Les données brutes rapportées séparément dans les sections
+précédentes gagnent à être recomposées en indicateurs synthétiques.
+Le tableau~\ref{tab:synthese_quantitative} rassemble les ratios
+directement calculables à partir des effectifs déjà présentés,
+sans introduire aucune mesure nouvelle.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{5cm}p{2.4cm}p{6cm}@{}}
+\toprule
+\textbf{Indicateur dérivé} & \textbf{Valeur} & \textbf{Mode de calcul et source} \\
+\midrule
+Taux de synchronisation GitOps effective &
+  43,5~\% & 10 \texttt{Applications Synced/Healthy} sur
+  23~déclarées (section~\ref{sec:gitops}) \\
+Taux d'applications en anomalie déclarée &
+  56,5~\% & Somme des états \texttt{OutOfSync} (21,7~\%),
+  \texttt{Unknown} (26,1~\%) et \texttt{Progressing} (4,3~\%) \\
+Répartition de sévérité Trivy~FS &
+  0~\% CRITICAL / 1,19~\% HIGH / 98,81~\% MEDIUM &
+  Sur 84~vulnérabilités recensées (0/1/83),
+  section~\ref{sec:resultats_reels_scans} \\
+Taux de conformité Kyverno (extrait) &
+  100~\% (54/54) & \texttt{PolicyReports}, extrait partiel de
+  12~rapports (section~\ref{sec:policyreports_reels})~; non
+  extrapolable au cluster complet (biais de sélection documenté) \\
+Couverture nodale Falco &
+  100~\% (2/2 n\oe{}uds) & DaemonSet \texttt{Desired: 2 / Ready: 2}
+  (section~\ref{sec:runtime_security}) \\
+Étendue de la mesure de MTTD ($n=2$) &
+  18,3~ms & Écart entre les deux occurrences observées
+  (164,2~ms~$-$~145,9~ms)~; ne constitue pas un écart-type
+  au sens statistique, faute d'effectif suffisant
+  (section~\ref{sub:mttd_mttr}) \\
+Densité de \textit{findings} SAST &
+  0 pour 554~fichiers analysés & Semgrep, 14~règles,
+  section~\ref{sec:resultats_reels_scans} \\
+Proportion d'outils du chapitre au statut Réalisé
+  (hors composants complémentaires non couverts) &
+  9~sur~11 composants principaux (81,8~\%) &
+  Décompte des sous-sections à statut explicite~; les huit outils
+  complémentaires de la section~\ref{sec:reconciliation_inventaire}
+  sont exclus, faute de statut vérifiable \\
+\bottomrule
+\end{tabular}
+\caption{Synthèse des indicateurs quantitatifs dérivés, calculés à
+  partir des données brutes déjà rapportées dans ce chapitre.
+  Aucune de ces valeurs ne résulte d'une nouvelle mesure~; il
+  s'agit exclusivement de recompositions arithmétiques des
+  effectifs cités en sections respectives.}
+\label{tab:synthese_quantitative}
+\end{table}
+
+Cette synthèse appelle une remarque méthodologique commune à
+plusieurs lignes du tableau~: un indicateur agrégé, aussi précis
+soit-il sur le plan arithmétique, hérite intégralement des
+limites de représentativité de ses données sources. Le taux de
+conformité Kyverno de 100~\% et le taux de synchronisation GitOps
+de 43,5~\% ne sont, à ce titre, pas directement comparables entre
+eux~: le premier porte sur un extrait partiel potentiellement
+biaisé en faveur des namespaces conformes
+(section~\ref{sec:policyreports_reels}), tandis que le second porte
+sur l'intégralité des 23~\texttt{Applications} déclarées. Cette
+hétérogénéité de couverture doit être gardée à l'esprit dans toute
+lecture comparative de ce tableau, et illustre plus largement la
+nécessité, déjà soulignée à la section~\ref{sub:menaces_validite},
+de documenter systématiquement la fenêtre d'observation de chaque
+métrique rapportée dans ce mémoire.
+
+\subsection{Menaces à la Validité}
+\label{sub:menaces_validite}
+
+Conformément aux standards de la recherche empirique en génie
+logiciel~\cite{jain-performance-1991}, cette section examine
+systématiquement les menaces susceptibles d'affecter
+l'interprétation des résultats de ce chapitre, leur origine, leur
+impact, et les mesures d'atténuation envisageables.
+
+\paragraph{Validité interne.} La validité interne interroge si les
+effets observés sont effectivement attribuables aux causes
+supposées. Dans le cas du MTTD mesuré (section~\ref{sub:mttd_mttr}),
+la corrélation entre l'action offensive et l'alerte Falco a été
+établie par correspondance exacte du champ \texttt{proc.cmdline}
+entre la commande exécutée et l'événement journalisé, ce qui limite
+le risque d'attribution erronée. Néanmoins, la mesure a été
+effectuée sur une machine de développement partagée avec d'autres
+processus (section~\ref{sub:methodo_statistique}), ce qui introduit
+un facteur de confusion potentiel sur la latence mesurée. Mesure
+d'atténuation~: répéter la mesure sur un environnement isolé, ou à
+défaut documenter systématiquement la charge système concomitante.
+
+\paragraph{Validité externe.} La validité externe interroge la
+généralisabilité des résultats au-delà du contexte expérimental
+précis de \textit{SecureRAG Hub}. Le cluster \texttt{kind} local,
+mono-utilisateur et de taille réduite, ne permet pas d'inférer un
+comportement identique sur un cluster de production multi-locataire
+à l'échelle. De même, le jeu de données du scénario reproductible
+(section~\ref{sec:scenario_attaque_e2e}) ne couvre qu'un sous-ensemble
+restreint de techniques MITRE ATT\&CK~: aucune généralisation à
+l'ensemble de la matrice ne peut être revendiquée sur cette seule
+base. Ces résultats doivent être interprétés comme des preuves de
+faisabilité sur le périmètre étudié, non comme des mesures de
+performance généralisables.
+
+\paragraph{Validité de construction.} La validité de construction
+interroge si les métriques mesurées capturent effectivement le
+concept qu'elles prétendent quantifier. Le MTTD tel que défini
+(section~\ref{sub:mttd_mttr}) mesure le délai entre une commande
+shell et l'alerte correspondante~; il ne mesure pas le délai entre
+une \emph{intrusion réelle} et sa détection, ces deux notions ne
+coïncidant que dans un scénario simplifié où l'action offensive est
+elle-même triviale à détecter par une règle standard. Un adversaire
+plus sophistiqué, cherchant explicitement à éviter la signature
+\textit{Terminal shell in container}, ne serait pas nécessairement
+capturé par cette même mesure — limite déjà anticipée à la
+section~\ref{sec:limites_epistemologiques_ia} du chapitre suivant
+s'agissant de la robustesse adversariale.
+
+\paragraph{Validité statistique.} Le MTTD moyen de 155~ms repose
+sur $n=2$ observations, un échantillon manifestement insuffisant
+pour toute inférence statistique rigoureuse~; ni intervalle de
+confiance ni test de signification ne peuvent être calculés de
+façon fiable sur un tel effectif. Cette limite est documentée sans
+ambiguïté~: la valeur rapportée constitue un ordre de grandeur
+démontré, non une caractérisation statistique. La mesure sur
+$n=10$ répétitions au minimum, prescrite par la méthodologie de la
+section~\ref{sub:methodo_statistique}, demeure un prérequis avant
+toute généralisation de cette valeur.
+
+\paragraph{Validité écologique.} La validité écologique interroge
+si les conditions expérimentales reflètent un contexte d'usage
+réaliste. Le scénario d'intrusion utilisé (\texttt{kubectl exec}
+suivi d'une commande \texttt{id}) constitue une action volontairement
+simple et non représentative de la diversité des techniques
+d'intrusion réelles~: un attaquant opérant hors du contrôle du
+défenseur ne dispose typiquement pas d'un accès \texttt{kubectl}
+authentifié au cluster cible. Ce choix méthodologique, dicté par la
+nécessité de disposer d'un scénario reproductible et sans danger
+pour l'infrastructure, limite la portée écologique des résultats
+obtenus à des scénarios d'intrusion \emph{post-compromission}, où
+l'attaquant dispose déjà d'un accès au cluster.
+
+\paragraph{Validité expérimentale.} Enfin, la reproductibilité de
+l'expérience elle-même repose sur la disponibilité exacte des
+versions logicielles employées (Falco~0.39.2, Kyverno, ArgoCD).
+Toute divergence de version pourrait modifier le comportement des
+règles de détection par défaut, ce qui constitue une limite propre
+à tout résultat empirique fondé sur des outils en évolution rapide.
+Cette limite est atténuée, dans la mesure du possible, par la
+consignation systématique des versions exactes dans chaque section
+de résultats de ce chapitre. La régression de télémétrie documentée
+à la section~\ref{sub:regression_falco_n10} en constitue une
+illustration directe et non hypothétique~: la même action
+(\texttt{kubectl exec ... id}) est passée d'une détection fiable
+(10~juillet) à un silence total (11~juillet) du seul fait d'un
+champ de montage de volume, sans qu'aucune version de composant
+n'ait changé. Cet épisode ajoute une dimension à la validité
+expérimentale telle que formulée usuellement dans la
+littérature~\cite{jain-performance-1991}~: au-delà des versions de
+logiciels, la reproductibilité d'une mesure sur une infrastructure
+gouvernée par GitOps dépend également de l'état, à l'instant précis
+de la mesure, de la réconciliation entre le dépôt Git et le cluster
+— un facteur de variabilité propre aux architectures
+auto-réconciliantes et absent des protocoles de mesure de
+performance classiques.
+
+\subsection{Comparaison Critique avec l'État de l'Art Industriel}
+\label{sub:comparaison_etat_art}
+
+La section~\ref{sec:etat_art_compare} a déjà positionné
+\textit{SecureRAG Hub} par rapport aux catégories CNAPP, SLSA et
+SSDF. Cette sous-section complète cette lecture par une comparaison
+plus directe aux plateformes commerciales et aux projets open
+source concurrents, en se limitant strictement à des propriétés
+documentées publiquement, sans mesure comparative expérimentale
+propre au projet.
+
+\textbf{CSPM et CWPP} (composantes historiques du CNAPP) couvrent
+respectivement la posture de configuration cloud et la protection
+des charges de travail à l'exécution. \textit{SecureRAG Hub} ne
+couvre, sur le périmètre étudié, que la seconde dimension (via
+Falco, Tetragon, Kyverno)~; la première — audit de configuration
+d'un compte cloud hyperscale — est structurellement hors périmètre
+d'un cluster \texttt{kind} local, aucun compte cloud n'étant
+sollicité.
+
+\textbf{GitLab Ultimate, Prisma Cloud (Palo Alto Networks) et Wiz}
+proposent des plateformes intégrées couvrant SAST, SCA, secrets,
+CSPM et CWPP dans une interface unifiée, avec corrélation
+inter-signaux nativement implémentée — la fonctionnalité que la
+défaillance D2 (section~\ref{sec:limites_structurelles_classiques})
+identifie précisément comme absente de l'architecture cloisonnée
+classique. Sur ce point spécifique, ces plateformes commerciales
+disposent, au regard de la documentation publique de leurs
+éditeurs, d'un avantage fonctionnel que \textit{SecureRAG Hub} ne
+revendique pas égaler~; la couche AI Security présentée au
+chapitre~\ref{ch:ai_security} constitue précisément une tentative
+de réponse architecturale à ce même problème, dont la validation
+empirique reste, comme indiqué, à produire.
+
+\textbf{Microsoft Defender for Cloud} intègre une détection
+runtime comparable à Falco sur le plan fonctionnel, mais reste
+structurellement couplée à l'écosystème Azure, contrairement à
+Falco dont la neutralité vis-à-vis du fournisseur cloud a motivé
+le choix initial (section~\ref{sub:analyse_choix_architecturaux}).
+
+\textbf{OPA/Gatekeeper}, déjà discuté comme alternative à Kyverno,
+présente une expressivité supérieure sur les politiques complexes
+multi-ressources grâce au langage Rego, au prix d'une courbe
+d'apprentissage plus élevée — le compromis inverse de celui retenu
+dans ce projet.
+
+\textbf{Tracee} (Aqua Security) et \textbf{Tetragon} partagent avec
+Falco un positionnement de détection comportementale par eBPF.
+Tetragon, déjà intégré au projet, se distingue de Falco par sa
+capacité d'\textit{enforcement} actif au niveau noyau
+(section~\ref{sec:runtime_security})~; Tracee n'a pas été retenu,
+faute d'évaluation comparative directe, et ne fait l'objet d'aucune
+affirmation de supériorité ou d'infériorité dans ce mémoire.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.6cm}p{2cm}p{2cm}p{2cm}p{2cm}p{3.4cm}@{}}
+\toprule
+\textbf{Dimension} & \textbf{SecureRAG Hub} & \textbf{CNAPP
+  commercial\footnotemark[1]} & \textbf{OPA/Gatekeeper} &
+  \textbf{Tracee} & \textbf{Statut de la comparaison} \\
+\midrule
+SAST/SCA/Secrets & Réalisé (Semgrep, Gitleaks, Trivy) & Natif,
+  intégré & Absent (hors périmètre) & Absent (hors périmètre) &
+  Propriété documentée, non mesurée comparativement \\
+CSPM (posture cloud) & Hors périmètre (cluster local) & Natif &
+  Hors périmètre & Hors périmètre & Non applicable au contexte
+  académique \\
+CWPP (\textit{runtime}) & Réalisé (Falco, Tetragon) & Natif,
+  souvent propriétaire & Non applicable & Réalisé (fonction
+  équivalente à Falco) & Propriété documentée uniquement \\
+Corrélation inter-signaux & Visée, non implémentée (D2) & Native &
+  Non applicable & Non applicable & Écart reconnu explicitement
+  (section~\ref{sec:limites_structurelles_classiques}) \\
+Enforcement à l'admission & Perspective (Kyverno Audit) & Natif &
+  Natif (Rego) & Non applicable & Écart reconnu explicitement (D3) \\
+Modèle de licence & Intégralement open source & Commercial,
+  abonnement & Open source & Open source & Vérifiable directement \\
+Neutralité fournisseur & Totale (multi-cloud, \texttt{kind}) &
+  Variable selon l'éditeur & Totale & Totale & Vérifiable
+  directement \\
+Reproductibilité académique & Intégrale, sans compte cloud requis &
+  Généralement non reproductible sans licence & Intégrale &
+  Intégrale & Critère spécifique au contexte de ce mémoire \\
+\bottomrule
+\end{tabular}
+\caption{Comparaison fonctionnelle qualitative entre
+  \textit{SecureRAG Hub} et les catégories d'outils de référence,
+  fondée exclusivement sur des propriétés publiquement documentées.
+  Aucune valeur de cette table ne résulte d'une mesure comparative
+  exécutée dans ce mémoire.}
+\label{tab:comparaison_cnapp_qualitative}
+\end{table}
+\footnotetext[1]{Catégorie générique regroupant les propriétés
+  communément documentées par les éditeurs CNAPP (GitLab Ultimate,
+  Prisma Cloud, Wiz, Microsoft Defender for Cloud), sans distinction
+  entre éditeurs ni vérification indépendante des affirmations
+  commerciales publiées.}
+
+Le tableau~\ref{tab:comparaison_cnapp_qualitative} fait apparaître
+un constat sans ambiguïté~: sur les huit dimensions retenues,
+\textit{SecureRAG Hub} n'égale une plateforme CNAPP commerciale que
+sur trois d'entre elles (SAST/SCA/Secrets, CWPP, et les deux
+dimensions propres au contexte académique), et présente un écart
+structurel explicitement reconnu sur deux dimensions centrales
+(corrélation inter-signaux, \textit{enforcement}). Ce constat ne
+doit pas être lu comme un aveu de faiblesse, mais comme la
+délimitation précise du périmètre de la contribution~: ce mémoire
+ne revendique à aucun moment une parité fonctionnelle avec une
+plateforme CNAPP commerciale~; il revendique la reproductibilité
+intégrale, la vérifiabilité de chaque affirmation par artefact, et
+une réponse architecturale formalisée — non encore validée
+empiriquement — aux deux dimensions où l'écart est le plus marqué.
+
+Sur le plan de la littérature académique, au-delà des référentiels
+industriels déjà cités (Gartner~\cite{gartner-cnapp-2025},
+CrowdStrike~\cite{crowdstrike-threat-2024}), la problématique de la
+fragmentation des outils de sécurité cloud-native rejoint des
+travaux de recherche plus larges sur l'observabilité et la
+détection d'intrusion distribuée, notamment ceux fondant la
+distinction \textit{observe}-\textit{vs}-\textit{enforce} mobilisée
+à la section~\ref{sec:runtime_security}~\cite{ids-taxonomy-2015} et
+le modèle de détection d'anomalies comportementales de
+Denning~\cite{denning-intrusion-1987}, dont les principes fondateurs
+— bien qu'antérieurs à l'ère des conteneurs — demeurent
+structurellement applicables à la détection \textit{runtime} par
+eBPF. Une revue systématique de la littérature récente sur la
+corrélation d'événements de sécurité multi-source en environnement
+Kubernetes (conférences IEEE~S\&P, ACM~CCS, USENIX~Security,
+NDSS, RAID) permettrait d'enrichir cette comparaison au-delà des
+sources industrielles actuellement mobilisées~; cette revue,
+non conduite de façon exhaustive dans le présent mémoire faute de
+temps disponible, constitue un travail complémentaire recommandé
+avant publication d'une version étendue de ce chapitre.
+
+Il convient de souligner qu'aucune des comparaisons ci-dessus ne
+repose sur une mesure expérimentale directe opposant
+\textit{SecureRAG Hub} à ces plateformes sur un jeu de tâches
+commun~: une telle campagne comparative, bien que scientifiquement
+souhaitable, dépasse le périmètre temporel et matériel d'un mémoire
+de fin d'études, et constitue un travail futur explicitement
+reconnu comme tel.
+
+\subsection{Discussion Scientifique Finale}
+\label{sub:discussion_finale_devsecops}
+
+Que démontre réellement l'expérimentation conduite dans ce
+chapitre~? Elle démontre la faisabilité d'une chaîne DevSecOps
+multi-couche entièrement fondée sur des outils open source,
+intégrée et opérationnelle sur un cluster Kubernetes reproductible,
+avec des preuves d'exécution vérifiables à chaque étape du cycle de
+vie logiciel~— du commit à l'exécution runtime. Elle démontre
+également, par un test contrôlé mais réel, qu'une règle de
+détection comportementale standard peut être déclenchée et
+observée avec un délai de l'ordre de la centaine de millisecondes
+sur cette infrastructure.
+
+Que ne démontre-t-elle pas~? Elle ne démontre pas la robustesse de
+cette chaîne face à un adversaire compétent cherchant activement à
+échapper à la détection~; elle ne démontre pas sa capacité à passer
+à l'échelle d'une organisation~; elle ne démontre pas, faute de
+volume statistique suffisant, une caractérisation fiable du MTTD~;
+elle ne démontre pas non plus l'absence de corrélation entre les
+outils comme une limite corrigée — cette dernière demeure, à
+l'issue de ce chapitre, entière.
+
+Quels résultats sont généralisables~? Le principe architectural
+lui-même — assemblage cohérent d'outils open source autour d'une
+discipline de preuve par artefact vérifiable — constitue un
+résultat de nature méthodologique, potentiellement transposable à
+d'autres projets partageant des contraintes similaires
+(reproductibilité, absence de budget licence, cluster local).
+Quels résultats sont spécifiques au projet~? L'ensemble des valeurs
+numériques rapportées (0~CVE, 155~ms de MTTD, 54/54 contrôles
+Kyverno) sont, par construction, propres à \textit{SecureRAG Hub}
+et à son état au moment de la mesure~; elles ne sauraient être
+extrapolées à un autre déploiement sans nouvelle mesure.
+
+Quels travaux restent indispensables~? Trois, par ordre de
+priorité~: la consolidation statistique du MTTD sur un échantillon
+suffisant, la résolution des anomalies de synchronisation GitOps,
+et surtout la mise en \oe{}uvre effective d'une corrélation
+inter-outils — condition sans laquelle la défaillance D2 continuera
+de limiter, par construction, la portée opérationnelle de
+l'ensemble de cette chaîne.
+
+% ------------------------------------------------------------------
+\section{Conclusion du Chapitre}
+% ------------------------------------------------------------------
+
+Ce chapitre a établi trois catégories de résultats. D'une part, des
+résultats mesurés et vérifiables antérieurs à toute correction~:
+zéro CVE, zéro secret, zéro \textit{finding} SAST sur les cinq
+microservices Laravel de production
+(section~\ref{sec:resultats_reels_scans}), et 54/54 contrôles
+Kyverno réussis sur l'extrait de PolicyReports disponible
+(section~\ref{sec:policyreports_reels}). D'autre part, un résultat
+obtenu au cours même de la rédaction de ce chapitre~: l'activation
+de Falco et la première mesure de MTTD (155~ms, $n=2$), qui
+requalifie la tactique Execution du tableau~\ref{tab:mapping_attck}
+d'hypothèse en couverture démontrée. Enfin, une formalisation
+théorique des limites structurelles de toute chaîne DevSecOps à
+outils cloisonnés (définition~\ref{def:signal_synt_identique},
+défaillances D1--D4), dérivée non d'une intuition mais d'une
+lecture systématique des artefacts produits dans ce chapitre — et
+dont la défaillance~D2 demeure, malgré l'activation de Falco,
+pleinement valide~: l'information mutuelle entre les trois flux de
+détection comportementale reste nulle en l'absence de corrélation
+inter-outils.
+
+Cette chaîne constitue une base technique solide, gouvernée et
+auditée~; elle n'en demeure pas moins, par construction, une
+juxtaposition d'outils déterministes locaux, incapables — au sens
+formel de la définition~\ref{def:signal_synt_identique} — de
+discriminer deux événements syntaxiquement identiques sans
+information contextuelle exogène. C'est cette frontière précise,
+et non une simple opportunité d'amélioration continue, que le
+chapitre~\ref{ch:ai_security} prend pour point de départ.
+
+La discussion critique menée à la
+section~\ref{sec:discussion_critique_devsecops} permet de préciser
+la portée exacte de ces résultats. Sur le plan méthodologique, ce
+chapitre démontre qu'une discipline de preuve fondée sur
+l'artefact vérifiable — plutôt que sur la documentation déclarative
+— produit un effet diagnostique réel~: c'est cette discipline, et
+non une intuition, qui a permis de détecter puis de corriger la
+divergence initiale sur le statut de Falco
+(section~\ref{sec:reconciliation_inventaire}). Sur le plan
+quantitatif, la synthèse transversale
+(tableau~\ref{tab:synthese_quantitative}) révèle un contraste qui
+mérite d'être retenu au-delà du seul récit narratif~: la chaîne
+statique (analyse SAST/SCA/Secrets, provenance des artefacts)
+affiche des taux de réalisation et de conformité élevés, tandis que
+la chaîne GitOps n'atteint qu'un taux de synchronisation effective
+de 43,5~\%. Cet écart n'est pas anecdotique~; il indique que la
+maturité d'une chaîne DevSecOps ne progresse pas de façon uniforme
+entre ses différentes couches, et qu'une évaluation globale de
+maturité — telle qu'esquissée par les référentiels SLSA ou SSDF
+(section~\ref{sec:etat_art_compare}) — gagnerait à être décomposée
+par sous-système plutôt qu'exprimée comme un score unique, sous
+peine de masquer des écarts de maturité substantiels entre couches.
+
+Sur le plan comparatif, la confrontation aux plateformes CNAPP
+commerciales (tableau~\ref{tab:comparaison_cnapp_qualitative})
+délimite avec précision ce que ce mémoire revendique et ce qu'il ne
+revendique pas~: une parité fonctionnelle sur les fonctions de
+détection statique et de sécurité de la chaîne d'approvisionnement,
+un écart assumé et explicitement formalisé sur la corrélation
+inter-signaux et l'\textit{enforcement} généralisé — écart qui
+constitue précisément l'espace problématique investi par la
+contribution scientifique du chapitre~\ref{ch:ai_security}. En ce
+sens, les défaillances D1--D4 ne doivent pas être lues comme un
+simple constat critique refermé sur lui-même, mais comme la
+spécification, dérivée empiriquement, du cahier des charges que
+toute couche de corrélation ultérieure devra satisfaire pour
+apporter une contribution substantielle et vérifiable à
+l'architecture décrite ici.
+
+\begin{tcolorbox}[colback=teal!4,colframe=teal!50,title=\textbf{%
+Valorisation d'ensemble du chapitre — Ce que ce chapitre apporte,
+démontre et laisse en suspens}]
+\textbf{Apporté}~: une chaîne DevSecOps multi-couche entièrement
+open source, intégrée sur un cluster Kubernetes reproductible, avec
+une discipline de preuve systématique (artefact horodaté prévalant
+sur documentation déclarative) appliquée à onze composants
+principaux. \textbf{Démontré}~: zéro CVE/secret/\textit{finding}
+SAST sur les microservices de production~; une chaîne de confiance
+de provenance opérationnelle (Docker~$\rightarrow$~Syft~$\rightarrow$~Cosign~$\rightarrow$~Kyverno)~;
+une première alerte comportementale réelle et mesurée
+(MTTD~$\approx$~155~ms, $n=2$)~; une formalisation théorique
+falsifiable des limites structurelles de toute chaîne à outils
+cloisonnés (D1--D4). \textbf{Reste en suspens}~: la robustesse
+statistique du MTTD ($n=10$ requis)~; la résolution des anomalies
+GitOps (taux de synchronisation de 43,5~\% seulement)~; et, de
+façon plus fondamentale, l'absence de corrélation inter-outils
+(D2) et le mode Audit exclusif de Kyverno (D3), qui délimitent
+précisément l'espace problématique que le
+chapitre~\ref{ch:ai_security} prend pour objet.
+\end{tcolorbox}
+

@@ -1,0 +1,960 @@
+\chapter{Sprint 0 -- Initialisation et Cadrage du Projet}
+\label{chap:sprint0}
+\fancyhead[L]{\leftmark}
+
+%% ============================================================
+%% 1.1 Introduction
+%% ============================================================
+\section{Introduction}
+
+Le présent chapitre correspond au Sprint~0 du projet \textit{SecureRAG Hub},
+phase de cadrage préalable à toute activité de conception ou de développement.
+Conformément au cahier des charges validé, cette phase couvre cinq jours ouvrés
+et vise à fixer le périmètre fonctionnel et technique de la plateforme avant
+l'engagement des sprints de conception et de réalisation.
+
+L'objectif du Sprint~0 n'est pas de produire du code ou des artefacts
+d'architecture détaillés, mais de poser les bases méthodologiques du projet :
+identification des acteurs, formalisation des besoins fonctionnels et non
+fonctionnels, modélisation macroscopique des cas d'utilisation, constitution
+de l'équipe Scrum, élaboration du backlog produit et planification
+prévisionnelle des sprints. Ces livrables conditionnent la suite du projet,
+dans la mesure où toute dérive de cadrage se répercute mécaniquement sur les
+phases ultérieures de conception et de développement.
+
+Le chapitre se conclut par la description de l'environnement de développement
+retenu et par une première vue de l'architecture de développement, qui prépare
+la conception détaillée traitée au chapitre suivant.
+
+%% ============================================================
+%% 1.2 Identification des acteurs
+%% ============================================================
+\section{Identification des acteurs du système}
+\label{sec:acteurs}
+
+L'analyse du cahier des charges (section~5, acteurs et rôles) permet de
+distinguer des acteurs primaires, qui déclenchent directement les cas
+d'utilisation, et des acteurs secondaires, qui interviennent en support ou en
+tant que systèmes tiers sollicités par la plateforme. Le
+tableau~\ref{tab:acteurs} recense ces acteurs ainsi que leur rôle vis-à-vis de
+\textit{SecureRAG Hub}.
+
+\begin{table}[H]
+\centering
+\caption{Identification des acteurs du système}
+\label{tab:acteurs}
+\begin{tabular}{|p{3.4cm}|p{2.3cm}|p{7.5cm}|}
+\hline
+\textbf{Acteur} & \textbf{Type} & \textbf{Rôle} \\
+\hline
+Utilisateur RH & Primaire &
+Employé authentifié interrogeant le chatbot RH pour obtenir des réponses
+relatives aux procédures et documents du domaine ressources humaines. \\
+\hline
+Utilisateur support IT & Primaire &
+Employé authentifié interrogeant le chatbot support IT pour des questions
+relatives aux procédures techniques et incidents courants. \\
+\hline
+Administrateur de la plateforme & Primaire &
+Utilisateur disposant de droits élevés, responsable de la gestion des chatbots
+(création, configuration, domaines, règles d'accès) et de la gestion des
+utilisateurs et des rôles via le service Auth-Users. \\
+\hline
+Développeur / DevSecOps & Primaire &
+Rôle assuré par l'auteur du projet, en charge du déclenchement du pipeline
+CI/CD, de la revue des rapports de sécurité et du déploiement sur le cluster
+Kubernetes local. \\
+\hline
+Security-Auditor IA & Secondaire (système) &
+Microservice autonome qui analyse chaque requête et chaque réponse selon les
+trois niveaux AI-Sec (règles NLP, scoring sémantique, LLM-as-judge) sans
+intervention humaine directe. \\
+\hline
+Knowledge Hub (Qdrant) & Secondaire (système) &
+Composant technique mutualisé sollicité par le LLM-Orchestrator pour la
+recherche vectorielle du contexte documentaire et du corpus d'attaques. \\
+\hline
+Moteur LLM local (Ollama) & Secondaire (système) &
+Modèle Llama~3 ou Mistral exécuté localement, utilisé à la fois pour la
+génération des réponses et, en mode juge, pour l'évaluation de sécurité de
+niveau~3. \\
+\hline
+\end{tabular}
+\end{table}
+
+Les acteurs secondaires figurent dans le diagramme des cas d'utilisation en
+tant que systèmes invoqués, et non en tant qu'utilisateurs humains, ce qui
+reflète la nature largement automatisée de la chaîne de sécurité de la
+plateforme.
+
+%% ============================================================
+%% 1.3 Identification des besoins
+%% ============================================================
+\section{Identification des besoins}
+\label{sec:besoins}
+
+L'identification des besoins reprend et structure les exigences fonctionnelles
+et non fonctionnelles définies dans le cahier des charges, en les reformulant
+sous une forme directement exploitable pour la rédaction du backlog produit.
+
+\subsection{Besoins fonctionnels}
+\label{sec:besoins-fonctionnels}
+
+Le tableau~\ref{tab:besoins-fonctionnels} présente les besoins fonctionnels
+retenus pour le périmètre minimal du projet, tel que défini dans le cahier des
+charges (section~6, exigences fonctionnelles, et section~3.1, périmètre
+global).
+
+%% NOTE POUR REVUE (à retirer une fois arbitré) :
+%% Le bloc backlog "Documents & KH" (PB012--PB022, gestion et indexation du
+%% corpus documentaire) ne se rattache explicitement à aucun BF ci-dessous.
+%% BF05 ne couvre que la RECHERCHE vectorielle (consommation), pas la gestion
+%% du corpus (upload, indexation, archivage, ré-indexation). Deux options :
+%% (a) ajouter un BF11 "Gestion du corpus documentaire" ;
+%% (b) élargir le libellé de BF05 pour couvrir explicitement la gestion.
+%% Décision à trancher avant la version finale du chapitre.
+\begin{table}[H]
+\centering
+\caption{Besoins fonctionnels}
+\label{tab:besoins-fonctionnels}
+\begin{tabular}{|p{1.2cm}|p{5.6cm}|p{6.6cm}|}
+\hline
+\textbf{Réf.} & \textbf{Besoin} & \textbf{Description} \\
+\hline
+BF01 & Authentification et gestion des rôles &
+Vérifier l'identité de l'utilisateur et appliquer les droits d'accès selon son
+rôle et le chatbot ciblé, via le service Auth-Users. \\
+\hline
+BF02 & Portail multi-chatbots &
+Permettre à l'utilisateur de sélectionner, parmi les chatbots auxquels il est
+autorisé, celui correspondant à son besoin (RH ou support IT). \\
+\hline
+BF03 & Gestion des chatbots &
+Administrer la liste des chatbots, leurs domaines métier, leurs configurations,
+leurs prompts système et leurs règles d'accès, via le Chatbot Manager. \\
+\hline
+BF04 & Gestion de la conversation &
+Traiter une requête conversationnelle et conserver un historique minimal de
+session pour chaque échange. \\
+\hline
+BF05 & Recherche vectorielle (RAG) &
+Interroger le Knowledge Hub (Qdrant) afin de récupérer le contexte documentaire
+pertinent avant génération de la réponse. \\
+\hline
+BF06 & Audit de sécurité IA de la requête &
+Analyser chaque requête entrante par règles NLP (niveau~1) et scoring
+sémantique (niveau~2) avant tout traitement par le LLM-Orchestrator. \\
+\hline
+BF07 & Audit de sécurité IA de la réponse &
+Évaluer la réponse générée par LLM-as-judge (niveau~3) avant son affichage à
+l'utilisateur. \\
+\hline
+BF08 & Génération de réponse augmentée &
+Construire un prompt enrichi à partir du contexte récupéré et de l'historique,
+puis interroger le modèle local Ollama pour produire la réponse. \\
+\hline
+BF09 & Journalisation et rapport de sécurité IA &
+Produire des journaux et un rapport exploitable des verdicts émis par le
+Security-Auditor IA (taux de détection, scores, décisions). \\
+\hline
+BF10 & Déploiement automatisé &
+Déployer une version validée de la plateforme sur le cluster Kubernetes local
+à l'issue du pipeline CI/CD. \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Besoins non fonctionnels}
+\label{sec:besoins-non-fonctionnels}
+
+Le tableau~\ref{tab:besoins-non-fonctionnels} reprend les exigences non
+fonctionnelles du cahier des charges (section~8) ainsi que les critères
+d'acceptation associés (section~16), en les rattachant aux dimensions qualité
+habituellement retenues dans une démarche DevSecOps.
+
+\begin{table}[H]
+\centering
+\caption{Besoins non fonctionnels}
+\label{tab:besoins-non-fonctionnels}
+\begin{tabular}{|p{1.2cm}|p{3.4cm}|p{6cm}|p{2.8cm}|}
+\hline
+\textbf{Réf.} & \textbf{Dimension} & \textbf{Exigence} & \textbf{Valeur cible} \\
+\hline
+BNF01 & Sobriété architecturale &
+La plateforme se limite à un API Gateway, quatre microservices métier au
+maximum et un composant technique mutualisé. & Obligatoire \\
+\hline
+BNF02 & Performance du pipeline &
+Le pipeline CI/CD standard doit rester exécutable en environnement de
+laboratoire. & Moins de 10~min \\
+\hline
+BNF03 & Testabilité &
+Les composants critiques de la plateforme doivent être couverts par des tests
+automatisés. & 70~\% \\
+\hline
+BNF04 & Précision de la sécurité IA &
+Le Security-Auditor IA doit détecter les scénarios d'attaque du corpus de test
+annoté. & 95~\% \\
+\hline
+BNF05 & Sécurité du pipeline &
+Les secrets exposés et les vulnérabilités critiques doivent bloquer
+l'avancement du pipeline. & Obligatoire \\
+\hline
+BNF06 & Portabilité &
+Le projet doit pouvoir s'exécuter sans recours à un service cloud payant. &
+Obligatoire \\
+\hline
+BNF07 & Traçabilité &
+Chaque build doit être rattaché à un commit, un SBOM et une image signée. &
+Obligatoire \\
+\hline
+BNF08 & Extensibilité &
+L'ajout d'un nouveau chatbot métier ne doit pas nécessiter de refonte de
+l'architecture. & Validé \\
+\hline
+\end{tabular}
+\end{table}
+
+Ces besoins non fonctionnels constituent également les critères de
+recevabilité retenus pour la validation finale de la plateforme, décrite au
+dernier sprint du projet.
+
+%% ============================================================
+%% 1.4 Diagramme des cas d'utilisation global
+%% ============================================================
+\section{Diagramme des cas d'utilisation global}
+\label{sec:uc-global}
+
+Le diagramme des cas d'utilisation global synthétise les interactions entre
+les acteurs identifiés en section~\ref{sec:acteurs} et les fonctionnalités
+décrites en section~\ref{sec:besoins}. Il distingue trois blocs fonctionnels :
+
+\begin{itemize}
+  \item un bloc \textbf{accès et conversation}, regroupant l'authentification,
+        la sélection du chatbot et le dialogue proprement dit ;
+  \item un bloc \textbf{administration}, regroupant la gestion des chatbots et
+        des utilisateurs, réservée à l'administrateur ;
+  \item un bloc \textbf{sécurité et exploitation}, regroupant l'audit IA des
+        requêtes et des réponses, la consultation des rapports de sécurité et
+        les opérations de déploiement, ces dernières étant du ressort du
+        développeur DevSecOps.
+\end{itemize}
+
+Cette structuration en trois blocs reprend directement la logique
+fonctionnelle exposée à la section~6 du cahier des charges.
+
+Les cas d'utilisation \textit{Auditer la requête} et \textit{Auditer la
+réponse} sont modélisés en relation d'inclusion (\texttt{include}) avec le cas
+\textit{Dialoguer avec le chatbot}, car ils sont systématiquement exécutés à
+chaque échange, sans possibilité de contournement, conformément au paradigme
+AI-Sec défini dans le cahier des charges. Le cas \textit{Récupérer le contexte
+documentaire} est également inclus dans \textit{Dialoguer avec le chatbot},
+puisque toute génération de réponse repose sur une étape préalable de
+recherche vectorielle.
+
+\begin{figure}[H]
+\centering
+%% Générer le PNG depuis PlantUML puis placer le fichier dans figures/
+\includegraphics[width=\textwidth]{figures/uc_secureRAG_hub_global.png}
+\caption{Diagramme global des cas d'utilisation de \textit{SecureRAG Hub}}
+\label{fig:uc-global}
+\end{figure}
+
+Ce diagramme reste volontairement macroscopique : il ne détaille pas les
+scénarios alternatifs (échec d'authentification, requête bloquée par le
+Security-Auditor IA, absence de contexte documentaire pertinent), qui seront
+traités par des diagrammes de séquence au chapitre de conception. Le code
+source PlantUML ayant servi à générer la figure~\ref{fig:uc-global} est fourni
+en annexe~\ref{annexe:plantuml-uc}.
+
+%% ============================================================
+%% 1.5 Structure et découpage du projet
+%% ============================================================
+\section{Structure et découpage du projet}
+\label{sec:structure}
+
+\subsection{Identification de l'équipe Scrum}
+\label{sec:equipe-scrum}
+
+Le projet est conduit selon une adaptation du cadre Scrum à un contexte de
+projet de fin d'études individuel, encadré académiquement. La répartition des
+rôles Scrum s'inscrit dans le cadre organisationnel défini à la section~11 du
+cahier des charges. Le tableau~\ref{tab:equipe-scrum} précise les rôles
+retenus et leur correspondance avec les parties prenantes réelles du projet.
+
+\begin{table}[H]
+\centering
+\caption{Identification de l'équipe Scrum}
+\label{tab:equipe-scrum}
+\begin{tabular}{|p{3.6cm}|p{4.1cm}|p{5.7cm}|}
+\hline
+\textbf{Rôle Scrum} & \textbf{Personne} & \textbf{Responsabilité} \\
+\hline
+Product Owner & Encadrant académique &
+Validation du périmètre, arbitrage des priorités du backlog, validation des
+critères d'acceptation à l'issue de chaque sprint. \\
+\hline
+Scrum Master & Mohamed Yassine Bouneb &
+Organisation du déroulement des sprints, suivi de l'avancement, animation des
+revues de sprint auprès de l'encadrant. \\
+\hline
+Équipe de développement & Mohamed Yassine Bouneb &
+Conception, développement, sécurisation et déploiement de l'ensemble des
+composants de la plateforme (rôle unique, cumulant développement, DevSecOps et
+intégration IA). \\
+\hline
+Partie prenante externe & Encadrant professionnel &
+Apport d'un regard applicatif sur la pertinence métier des chatbots RH et
+support IT. \\
+\hline
+\end{tabular}
+\end{table}
+
+La cumulation des rôles de Scrum Master et d'équipe de développement au sein
+d'une même personne constitue une adaptation nécessaire au contexte d'un
+travail individuel ; elle n'affecte pas la logique itérative et incrémentale
+du cadre Scrum, qui reste appliquée à l'échelle du projet à travers des
+sprints à objectif unique et des revues formalisées avec l'encadrant
+académique.
+
+\subsection{Backlog du produit}
+\label{sec:backlog}
+
+Le backlog du produit traduit les besoins fonctionnels et non fonctionnels
+identifiés en section~\ref{sec:besoins} en éléments priorisés. Les
+tableaux~\ref{tab:backlog-bloc1}, \ref{tab:backlog-bloc2} et
+\ref{tab:backlog-bloc3} présentent le backlog enrichi, structuré en trois
+blocs :
+
+\begin{itemize}
+  \item \textbf{Bloc~I} -- plateforme applicative de base (PB001--PB045) ;
+  \item \textbf{Bloc~II} -- AI Security Council, regroupé et reporté en
+        Release~2 (PB046--PB094) ;
+  \item \textbf{Bloc~III} -- chaîne DevSecOps complémentaire (PB095--PB123).
+\end{itemize}
+
+Les items sont priorisés selon la méthode MoSCoW. Une version intégrale du
+backlog, incluant les items techniques d'infrastructure (Kind, Kustomize,
+GitHub Actions) et les priorités \textit{Could}/\textit{Won't}, est fournie en
+annexe~\ref{annexe:backlog-complet}. Elle sera affinée au fil des sprints
+suivants, conformément au principe d'élaboration progressive propre à Scrum.
+
+%% ============================================================
+%% BLOC I — PLATEFORME APPLICATIVE DE BASE
+%% ============================================================
+\begin{landscape}
+
+\begin{longtable}{|p{1.2cm}|p{2.6cm}|p{9cm}|p{1cm}|p{1cm}|}
+\caption{Backlog Produit -- Bloc I : Plateforme applicative de base (PB001--PB045)}
+\label{tab:backlog-bloc1} \\
+\hline
+\textbf{ID} & \textbf{Feature} & \textbf{User Story} &
+\textbf{Prior.} & \textbf{Pts} \\
+\hline
+PB001 & Auth \& Users &
+En tant qu'utilisateur, je veux m'authentifier via email et mot de passe, afin d'accéder de manière sécurisée à la plateforme. &
+M & 5 \\
+\hline
+PB002 & Auth \& Users &
+En tant qu'utilisateur, je veux m'authentifier via SSO sans mot de passe local, afin de simplifier et sécuriser l'accès. &
+S & 5 \\
+\hline
+PB003 & Auth \& Users &
+En tant qu'administrateur, je veux créer un utilisateur et lui attribuer un accès, afin de lui permettre d'utiliser la plateforme. &
+M & 3 \\
+\hline
+PB004 & Auth \& Users &
+En tant qu'administrateur, je veux modifier les informations ou le rôle d'un utilisateur, afin de maintenir des droits d'accès à jour. &
+M & 3 \\
+\hline
+PB005 & Auth \& Users &
+En tant qu'administrateur, je veux supprimer un utilisateur, afin de révoquer son accès à la plateforme. &
+M & 3 \\
+\hline
+PB006 & Auth \& Users &
+En tant qu'administrateur, je veux définir des rôles RBAC, afin de structurer les droits d'accès. &
+M & 5 \\
+\hline
+PB007 & Auth \& Users &
+En tant qu'administrateur, je veux assigner des permissions par chatbot selon le domaine métier, afin de limiter l'accès aux données pertinentes. &
+M & 5 \\
+\hline
+PB008 & Auth \& Users &
+En tant qu'utilisateur, je veux réinitialiser mon mot de passe, afin de restaurer mon accès en cas d'oubli. &
+S & 3 \\
+\hline
+PB009 & Auth \& Users &
+En tant qu'utilisateur, je veux modifier mon profil et mes préférences, afin de personnaliser mon expérience. &
+S & 3 \\
+\hline
+PB010 & Auth \& Users &
+En tant qu'administrateur, je veux consulter l'historique des connexions, afin de superviser les accès à la plateforme. &
+S & 5 \\
+\hline
+PB011 & Auth \& Users &
+En tant que système, je veux appliquer le RBAC sur tous les endpoints API, afin de garantir un contrôle d'accès homogène. &
+M & 8 \\
+\hline
+PB012 & Documents \& KH &
+En tant qu'utilisateur, je veux uploader un document dans le corpus documentaire, afin de l'intégrer à la base de connaissance. &
+M & 8 \\
+\hline
+PB013 & Documents \& KH &
+En tant qu'utilisateur, je veux sélectionner le domaine métier lors de l'upload, afin de router le document vers le bon chatbot. &
+M & 3 \\
+\hline
+PB014 & Documents \& KH &
+En tant que système, je veux indexer automatiquement les documents dans Qdrant, afin de les rendre exploitables par le pipeline RAG. &
+M & 13 \\
+\hline
+PB015 & Documents \& KH &
+En tant qu'utilisateur, je veux consulter une liste paginée des documents indexés, afin de superviser le corpus documentaire. &
+M & 3 \\
+\hline
+PB016 & Documents \& KH &
+En tant qu'utilisateur, je veux rechercher un document indexé par mot-clé, afin de le retrouver rapidement. &
+M & 3 \\
+\hline
+PB017 & Documents \& KH &
+En tant qu'utilisateur, je veux filtrer les documents indexés, afin d'affiner ma recherche. &
+M & 3 \\
+\hline
+PB018 & Documents \& KH &
+En tant qu'administrateur, je veux supprimer un document indexé obsolète, afin de maintenir la pertinence du corpus. &
+M & 5 \\
+\hline
+PB019 & Documents \& KH &
+En tant qu'administrateur, je veux archiver un document sans le supprimer, afin de l'exclure temporairement du RAG. &
+S & 3 \\
+\hline
+PB020 & Documents \& KH &
+En tant que système, je veux ré-indexer un document modifié, afin de maintenir la cohérence des vecteurs. &
+S & 5 \\
+\hline
+PB021 & Documents \& KH &
+En tant qu'administrateur, je veux consulter les statistiques d'indexation, afin de suivre l'évolution du corpus. &
+S & 3 \\
+\hline
+PB022 & Documents \& KH &
+En tant qu'utilisateur, je veux que le RAG filtre les résultats selon mes droits, afin de garantir l'isolement des données sensibles. &
+M & 8 \\
+\hline
+PB023 & Chatbots &
+En tant qu'administrateur, je veux créer un nouveau chatbot dédié à un domaine métier, afin de répondre à un besoin métier spécifique. &
+M & 5 \\
+\hline
+PB024 & Chatbots &
+En tant qu'administrateur, je veux configurer le prompt système et les paramètres LLM d'un chatbot, afin d'adapter son comportement. &
+M & 8 \\
+\hline
+PB025 & Chatbots &
+En tant qu'administrateur, je veux assigner des utilisateurs et des rôles à un chatbot, afin de contrôler qui peut l'utiliser. &
+M & 8 \\
+\hline
+PB026 & Chatbots &
+En tant qu'administrateur, je veux activer un chatbot configuré, afin de le mettre en service. &
+M & 2 \\
+\hline
+PB027 & Chatbots &
+En tant qu'administrateur, je veux désactiver un chatbot actif, afin de suspendre son usage. &
+M & 2 \\
+\hline
+PB028 & Chatbots &
+En tant qu'administrateur, je veux modifier la configuration d'un chatbot existant, afin de l'ajuster aux besoins évolutifs. &
+M & 3 \\
+\hline
+PB029 & Chatbots &
+En tant qu'administrateur, je veux supprimer un chatbot obsolète, afin d'alléger la plateforme. &
+M & 3 \\
+\hline
+PB030 & Chatbots &
+En tant qu'administrateur, je veux cloner un chatbot existant, afin de créer rapidement une variante. &
+S & 5 \\
+\hline
+PB031 & Chatbots &
+En tant qu'administrateur, je veux consulter les statistiques d'utilisation par chatbot, afin d'évaluer son adoption. &
+S & 5 \\
+\hline
+PB032 & Conversation \& RAG &
+En tant qu'utilisateur, je veux dialoguer avec un chatbot via le pipeline RAG, afin d'obtenir des réponses fiables et contextualisées. &
+M & 13 \\
+\hline
+PB033 & Conversation \& RAG &
+En tant qu'utilisateur, je veux consulter l'historique de mes conversations, afin de retrouver mes échanges passés. &
+S & 5 \\
+\hline
+PB034 & Conversation \& RAG &
+En tant qu'utilisateur, je veux donner un feedback sur une réponse générée, afin de contribuer à son amélioration. &
+S & 3 \\
+\hline
+PB035 & Conversation \& RAG &
+En tant qu'utilisateur, je veux que le contexte de ma session soit maintenu, afin d'obtenir des échanges cohérents. &
+M & 8 \\
+\hline
+PB036 & AI-Security &
+En tant que système, je veux auditer chaque requête au niveau N1 par règles NLP, afin de bloquer immédiatement les patterns interdits connus. &
+M & 8 \\
+\hline
+PB037 & AI-Security &
+En tant que système, je veux auditer une requête ambiguë au niveau N2 par scoring sémantique, afin d'évaluer son risque avant traitement. &
+M & 5 \\
+\hline
+PB038 & AI-Security &
+En tant que système, je veux auditer chaque réponse générée au niveau N3 via un LLM-as-judge, afin de détecter tout contenu dangereux. &
+M & 13 \\
+\hline
+PB039 & AI-Security &
+En tant qu'administrateur de sécurité, je veux consulter les rapports et logs de sécurité IA, afin de superviser les verdicts émis. &
+S & 8 \\
+\hline
+PB040 & AI-Security &
+En tant que système, je veux bloquer automatiquement tout contenu dangereux détecté, afin de protéger les utilisateurs. &
+M & 8 \\
+\hline
+PB041 & DevSecOps &
+En tant que développeur, je veux exécuter un pipeline CI/CD à chaque commit, afin de valider automatiquement le code. &
+M & 13 \\
+\hline
+PB042 & DevSecOps &
+En tant qu'opérateur, je veux déployer la plateforme sur Kubernetes via Kustomize, afin de garantir des déploiements reproductibles. &
+M & 8 \\
+\hline
+PB043 & DevSecOps &
+En tant qu'opérateur, je veux générer un SBOM pour chaque image, afin d'assurer la traçabilité logicielle. &
+M & 3 \\
+\hline
+PB044 & DevSecOps &
+En tant qu'opérateur, je veux signer les images conteneur, afin de garantir leur intégrité et leur provenance. &
+M & 2 \\
+\hline
+PB045 & DevSecOps &
+En tant qu'opérateur, je veux centraliser le monitoring et les logs, afin de superviser l'ensemble des services. &
+S & 8 \\
+\hline
+PB046--51 & Global Coordinator &
+En tant que système multi-agents, je veux orchestrer la planification et le découpage des tâches, afin de coordonner les agents experts. &
+M & 34 \\
+\hline
+PB052--55 & Session Memory &
+En tant que système, je veux maintenir une mémoire vectorielle distincte, afin de réutiliser les IOC connus et les décisions passées. &
+M & 21 \\
+\hline
+PB056--60 & AI Trust Engine &
+En tant que système, je veux calculer un score de confiance par modèle, afin d'exclure automatiquement les modèles dégradés. &
+M & 27 \\
+\hline
+PB061--65 & Security RAG Engine &
+En tant que système, je veux enrichir le RAG par des sources de Threat Intelligence (MITRE/NVD), afin d'améliorer la pertinence du contexte sécuritaire. &
+M & 25 \\
+\hline
+PB066--77 & Masters Experts &
+En tant que système, je veux disposer de quatre agents experts (Threat/SOC/Knowledge/Gouvernance), afin de couvrir les différents domaines d'analyse. &
+M & 76 \\
+\hline
+PB078--86 & Engines Consensus &
+En tant que système, je veux faire délibérer les agents entre eux, afin d'atteindre un consensus et calculer un score de risque global. &
+M & 61 \\
+\hline
+PB087--90 & Explainability &
+En tant qu'analyste, je veux disposer d'une explicabilité des décisions (hachage SHA-256), afin d'assurer la traçabilité des verdicts. &
+M & 18 \\
+\hline
+PB091--94 & Feedback Loop &
+En tant que système, je veux ajuster automatiquement les poids des Masters/agents, afin d'améliorer la performance au fil du temps. &
+M & 24 \\
+\hline
+PB095 & Code Source &
+En tant que développeur, je veux gérer le code source via Git, afin d'assurer la traçabilité des versions. &
+M & 2 \\
+\hline
+PB096 & CI Init &
+En tant que développeur, je veux déclencher automatiquement le pipeline de compilation, afin de valider chaque commit poussé. &
+M & 3 \\
+\hline
+PB097 & Build Artifacts &
+En tant que système CI, je veux compiler des artefacts exploitables, afin de préparer le déploiement. &
+M & 3 \\
+\hline
+PB098 & SAST &
+En tant que système CI, je veux scanner le code avec Semgrep, afin de bloquer les régressions de sécurité. &
+M & 5 \\
+\hline
+PB099 & Secrets Detect &
+En tant que système CI, je veux détecter les secrets exposés avec Gitleaks, afin de bloquer immédiatement le build concerné. &
+M & 3 \\
+\hline
+PB100 & SCA &
+En tant que système CI, je veux scanner les bibliothèques utilisées à la recherche de CVE connues, afin de lever une alerte bloquante. &
+M & 5 \\
+\hline
+PB101 & Scan FS &
+En tant que système CI, je veux scanner le système de fichiers de l'image avec Trivy, afin de détecter les vulnérabilités. &
+M & 4 \\
+\hline
+PB102 & Scan Image &
+En tant que système CI, je veux scanner l'image avant publication avec Trivy, afin de refuser la publication si elle est vulnérable. &
+M & 4 \\
+\hline
+PB103 & Build OCI &
+En tant que système CI, je veux générer des images au format OCI, afin de standardiser les artefacts déployables. &
+M & 3 \\
+\hline
+PB104 & Registry &
+En tant qu'opérateur, je veux publier les images sur Harbor, afin de disposer d'un registre privé sécurisé. &
+M & 3 \\
+\hline
+PB105 & SBOM Gen &
+En tant qu'opérateur, je veux générer un SBOM avec Syft, afin d'assurer la traçabilité logicielle. &
+M & 3 \\
+\hline
+PB106 & Sign Img &
+En tant qu'opérateur, je veux signer les images avec Cosign, afin de garantir leur intégrité et leur provenance. &
+M & 3 \\
+\hline
+PB107 & K8s Deploy &
+En tant qu'opérateur, je veux déployer la plateforme sur Kubernetes de façon reproductible, afin de garantir la disponibilité du service. &
+M & 5 \\
+\hline
+PB108 & GitOps &
+En tant qu'opérateur, je veux synchroniser l'état du cluster via ArgoCD, afin de corriger toute dérive par rapport à l'état déclaratif. &
+M & 5 \\
+\hline
+PB109 & Policy K8 &
+En tant que système, je veux appliquer des politiques Kyverno, afin de bloquer tout déploiement non conforme. &
+M & 5 \\
+\hline
+PB110 & Runtime Falco &
+En tant qu'analyste sécurité, je veux surveiller les comportements anormaux avec Falco, afin de détecter les menaces en temps réel. &
+M & 7 \\
+\hline
+PB111 & Runtime Tetragon &
+En tant qu'analyste sécurité, je veux surveiller les événements kernel avec Tetragon, afin de détecter les activités suspectes. &
+M & 6 \\
+\hline
+PB112 & Alertes Centralisées &
+En tant qu'analyste sécurité, je veux centraliser les alertes runtime, afin de disposer d'une vue unifiée des incidents. &
+M & 6 \\
+\hline
+PB113 & Vault Stockage &
+En tant qu'opérateur, je veux stocker les secrets de façon chiffrée dans Vault, afin d'éviter toute exposition en clair. &
+M & 5 \\
+\hline
+PB114 & ESO Injection &
+En tant qu'opérateur, je veux injecter automatiquement les secrets dans les pods via ESO, afin d'éviter leur exposition manuelle. &
+M & 5 \\
+\hline
+PB115 & Metrics Prometheus &
+En tant qu'opérateur, je veux collecter les métriques via Prometheus, afin de superviser l'état des services. &
+M & 3 \\
+\hline
+PB116 & Dashboard Grafana &
+En tant qu'opérateur, je veux visualiser les métriques via Grafana, afin de disposer de tableaux de bord exploitables. &
+M & 3 \\
+\hline
+PB117 & Logs Centralisés &
+En tant qu'opérateur, je veux centraliser les logs via Loki/FluentBit, afin de faciliter leur consultation et leur analyse. &
+M & 3 \\
+\hline
+PB118 & Perf Test &
+En tant qu'ingénieur qualité, je veux exécuter des tests de charge avec K6, afin de valider l'exigence de performance BNF02. &
+S & 5 \\
+\hline
+PB119 & Sécurité IA Composants &
+En tant qu'analyste sécurité, je veux auditer les composants IA, afin de couvrir l'exigence de sécurité BNF04. &
+S & 8 \\
+\hline
+PB120--22 & Conformité &
+En tant qu'auditeur, je veux produire des preuves de contrôle SLSA/SSDF et des rapports automatiques, afin de démontrer la conformité de la chaîne DevSecOps. &
+M & 13 \\
+\hline
+PB123 & Supervision &
+En tant qu'opérateur, je veux surveiller les incidents sur les microservices, afin de réagir rapidement en cas de dégradation. &
+M & 3 \\
+\hline
+\end{longtable}
+
+
+Les tableaux~\ref{tab:backlog-bloc1}  constituent la vue structurée du backlog produit pour
+le Sprint~0. Ils illustrent la couverture des besoins prioritaires
+(\textit{Must}) et la séparation claire entre le périmètre de la Release~1
+(Blocs~I et~III) et les fonctionnalités avancées reportées en Release~2
+(Bloc~II). Le lecteur est invité à se reporter à
+l'annexe~\ref{annexe:backlog-complet} pour la version intégrale, laquelle
+inclut notamment les items techniques de configuration d'infrastructure (Kind,
+Kustomize, GitHub Actions) et sera affinée au fil des sprints suivants,
+conformément au principe d'élaboration progressive propre à Scrum.
+
+%% ============================================================
+%% 1.5.3 Planification des sprints
+%% ============================================================
+
+\subsection{Planification des sprints}
+\label{sec:planification-sprints}
+
+La planification des sprints reprend le découpage en phases défini dans le
+cahier des charges (section~12.2 et section~13.1), en le reformulant sous la
+forme d'un plan de sprints. Le projet couvre une durée totale de 90~jours
+ouvrés, répartis sur neuf sprints, dont le Sprint~0 objet du présent chapitre.
+Le tableau~\ref{tab:planification-sprints} détaille cette planification.
+
+\begin{table}[H]
+\centering
+\caption{Planification des sprints}
+\label{tab:planification-sprints}
+\begin{tabular}{|p{1.6cm}|p{2.7cm}|p{1.7cm}|p{7.4cm}|}
+\hline
+\textbf{Sprint} & \textbf{Période} & \textbf{Durée} & \textbf{Objectif principal} \\
+\hline
+Sprint 0 & J1--J5 & 5~j &
+Cadrage : acteurs, besoins, cas d'utilisation, backlog, planification. \\
+\hline
+Sprint 1 & J6--J15 & 10~j &
+Conception : diagrammes UML détaillés, architecture microservices, flux RAG,
+structure du dépôt. \\
+\hline
+Sprint 2 & J16--J30 & 15~j &
+Développement du socle plateforme : API Gateway, Auth-Users, Chatbot Manager,
+Knowledge Hub. \\
+\hline
+Sprint 3 & J31--J45 & 15~j &
+Développement des chatbots démonstrateurs : chatbot RH et chatbot support IT. \\
+\hline
+Sprint 4 & J46--J55 & 10~j &
+Développement du Security-Auditor IA : niveaux 1, 2 et 3, corpus d'attaques. \\
+\hline
+Sprint 5 & J56--J65 & 10~j &
+Intégration IA : Qdrant, embeddings, retrieval, intégration Ollama. \\
+\hline
+Sprint 6 & J66--J75 & 10~j &
+Qualité et CI AI-Sec : tests, Semgrep, Gitleaks, Trivy, SBOM, signature. \\
+\hline
+Sprint 7 & J76--J85 & 10~j &
+Conteneurisation et déploiement : Dockerfiles, manifestes Kubernetes, RBAC,
+sondes. \\
+\hline
+Sprint 8 & J86--J90 & 5~j &
+Validation finale : démonstration, mesures du taux de détection AI-Sec,
+rédaction du mémoire. \\
+\hline
+\end{tabular}
+\end{table}
+
+Chaque sprint se conclut par une revue avec le Product Owner, portant sur les
+critères d'acceptation associés aux items du backlog livrés durant le sprint.
+Les jalons correspondants (J1 à J8 selon la numérotation du cahier des
+charges) constituent les points de contrôle formels de cette planification.
+
+%% ============================================================
+%% 1.6 Environnement de développement
+%% ============================================================
+\section{Environnement de développement}
+\label{sec:environnement}
+
+\subsection{Environnement matériel}
+\label{sec:env-materiel}
+
+Le tableau~\ref{tab:env-materiel} décrit les ressources matérielles mobilisées
+pour le développement, les tests et la démonstration de la plateforme.
+
+\begin{table}[H]
+\centering
+\caption{Environnement matériel}
+\label{tab:env-materiel}
+\begin{tabular}{|p{4.2cm}|p{9.2cm}|}
+\hline
+\textbf{Ressource} & \textbf{Caractéristiques} \\
+\hline
+Poste de développement local &
+Machine dotée d'un processeur multicœur récent, d'une mémoire vive suffisante
+pour l'exécution simultanée d'un cluster Kubernetes local et de conteneurs
+applicatifs, ainsi que d'un espace disque adapté au stockage des images et des
+index vectoriels. \\
+\hline
+Exécution du LLM local &
+Ressources de calcul locales dédiées à l'inférence des modèles Llama~3 ou
+Mistral via Ollama, dimensionnées pour un usage de démonstration et non de
+production à grande échelle. \\
+\hline
+Cluster Kubernetes local &
+Cluster Kind exécuté sur le poste de développement, sans dépendance à un
+fournisseur cloud payant, conformément à l'exigence de portabilité du cahier
+des charges. \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Environnement logiciel}
+\label{sec:env-logiciel}
+
+Le tableau~\ref{tab:env-logiciel} récapitule les outils et technologies
+logicielles retenus, en cohérence avec le choix des outils justifié dans le
+cahier des charges.
+
+\begin{table}[H]
+\centering
+\caption{Environnement logiciel}
+\label{tab:env-logiciel}
+\begin{tabular}{|p{3.7cm}|p{2.9cm}|p{6.8cm}|}
+\hline
+\textbf{Catégorie} & \textbf{Outil} & \textbf{Usage} \\
+\hline
+Gestion de version & Git / GitHub &
+Hébergement du code source, des manifestes Kubernetes et des workflows CI/CD. \\
+\hline
+Intégration continue & GitHub Actions &
+Orchestration du pipeline DevSecOps (tests, scans, build, publication). \\
+\hline
+Conteneurisation & Docker &
+Construction des images des microservices. \\
+\hline
+Orchestration locale & Kubernetes (Kind), Kustomize &
+Déploiement et gestion des overlays de configuration sans templating complexe. \\
+\hline
+Analyse statique & Semgrep &
+Détection de vulnérabilités et de mauvaises pratiques dans le code source. \\
+\hline
+Détection de secrets & Gitleaks &
+Recherche d'identifiants, tokens et clés exposés dans le dépôt. \\
+\hline
+Analyse des dépendances et des images & Trivy &
+Scan des bibliothèques vulnérables et des images conteneur. \\
+\hline
+Supply chain logicielle & Syft, Cosign &
+Génération du SBOM et signature des artefacts produits. \\
+\hline
+Base vectorielle & Qdrant &
+Knowledge Hub mutualisé pour le RAG et pour le corpus d'attaques du
+Security-Auditor. \\
+\hline
+Modèles de langage & Ollama, Llama~3 / Mistral &
+Génération des réponses conversationnelles et évaluation de sécurité en mode
+juge. \\
+\hline
+Modélisation & PlantUML &
+Production des diagrammes UML (cas d'utilisation, séquence, classes). \\
+\hline
+Rédaction du mémoire & \LaTeX &
+Composition du document académique final. \\
+\hline
+\end{tabular}
+\end{table}
+
+%% ============================================================
+%% 1.7 Architecture de développement
+%% ============================================================
+\section{Architecture de développement}
+\label{sec:architecture}
+
+\subsection{Composants principaux de l'architecture}
+\label{sec:composants-architecture}
+
+L'architecture de développement retenue dès le Sprint~0 reprend, sans les
+détailler, les composants définis dans l'architecture technique de référence
+du cahier des charges (section~9). Cette vue préliminaire a pour seul objectif
+de vérifier la cohérence entre les besoins identifiés et les composants
+envisagés, avant leur conception détaillée au sprint suivant. Le
+tableau~\ref{tab:composants-architecture} présente ces composants.
+
+\begin{table}[H]
+\centering
+\caption{Composants principaux de l'architecture de développement}
+\label{tab:composants-architecture}
+\begin{tabular}{|p{3.4cm}|p{2.7cm}|p{7.3cm}|}
+\hline
+\textbf{Composant} & \textbf{Nature} & \textbf{Rôle} \\
+\hline
+API Gateway & Point d'entrée &
+Routage sécurisé des requêtes, authentification initiale, limitation de débit. \\
+\hline
+Auth-Users & Microservice métier &
+Gestion centralisée des utilisateurs, des rôles et des permissions d'accès aux
+chatbots. \\
+\hline
+Chatbot Manager & Microservice métier &
+Gestion des chatbots, de leurs domaines, de leurs configurations et de leurs
+règles d'accès. \\
+\hline
+LLM-Orchestrator & Microservice métier &
+Orchestration du dialogue, récupération augmentée, construction du prompt
+enrichi. \\
+\hline
+Security-Auditor IA & Microservice IA de sécurité &
+Audit des requêtes et des réponses selon les trois niveaux AI-Sec. \\
+\hline
+Knowledge Hub / VectorStore & Composant technique mutualisé &
+Stockage et recherche vectorielle des documents métier et du corpus d'attaques
+(Qdrant). \\
+\hline
+\end{tabular}
+\end{table}
+
+Cette architecture respecte la contrainte de sobriété fixée par le cahier des
+charges : un API Gateway, quatre microservices métier au maximum et un
+composant technique mutualisé. Sa conception détaillée, incluant les
+diagrammes de composants, de séquence et de déploiement, fait l'objet du
+chapitre suivant.
+
+\subsection{Justification des choix architecturaux}
+\label{sec:justification-architecture}
+
+Le choix d'une architecture en microservices, plutôt qu'une application
+monolithique, répond directement à deux exigences non fonctionnelles du cahier
+des charges : l'extensibilité (BNF08), qui impose que l'ajout d'un nouveau
+chatbot métier ne nécessite pas de refonte de l'architecture, et la
+testabilité (BNF03), qui suppose des frontières claires entre composants pour
+permettre une couverture de tests ciblée. Une décomposition en services
+indépendants -- Auth-Users, Chatbot Manager, LLM-Orchestrator,
+Security-Auditor IA -- permet en outre d'isoler le périmètre de sécurité
+critique (l'audit IA) du reste de la chaîne applicative, ce qui facilite à la
+fois le déploiement incrémental prévu par la planification en sprints
+(section~\ref{sec:planification-sprints}) et l'application de règles RBAC
+différenciées par service au niveau du cluster Kubernetes.
+
+Le choix de Kind (Kubernetes IN Docker) comme solution d'orchestration locale
+découle quant à lui de la contrainte de portabilité du cahier des charges
+(BNF06), qui exclut tout recours à un service cloud managé payant. Kind offre
+un cluster Kubernetes conforme à l'API standard, exécutable entièrement sur le
+poste de développement, ce qui garantit la reproductibilité de l'environnement
+de démonstration sans dépendance à une infrastructure externe. Cette solution
+a été préférée à des alternatives telles que Minikube ou k3d principalement
+pour sa légèreté et sa rapidité d'initialisation, mieux adaptées à un cycle de
+déploiement itératif au fil des sprints, ainsi que pour sa compatibilité
+directe avec Kustomize, retenu pour la gestion des overlays de configuration
+sans recours à un système de templating plus complexe comme Helm.
+
+%% ============================================================
+%% 1.8 Conclusion
+%% ============================================================
+\section{Conclusion}
+\label{sec:conclusion-sprint0}
+
+Ce chapitre a posé les fondations méthodologiques du projet
+\textit{SecureRAG Hub} : identification des acteurs, formalisation des besoins
+fonctionnels et non fonctionnels, modélisation macroscopique des cas
+d'utilisation, constitution de l'équipe Scrum, élaboration du backlog produit
+et planification des neuf sprints du projet. L'environnement de développement
+matériel et logiciel a également été fixé, de même qu'une première vue des
+composants d'architecture et de leur justification, cohérente avec les
+contraintes de sobriété et d'extensibilité énoncées dans le cahier des
+charges.
+
+Sur le plan des livrables, le Sprint~0 se solde par la production de six
+artefacts de cadrage directement réutilisables dans les sprints suivants :
+(i)~le tableau des acteurs primaires et secondaires du système,
+(ii)~les grilles de besoins fonctionnels et non fonctionnels rattachées à
+leurs sections du cahier des charges,
+(iii)~le diagramme de cas d'utilisation global (figure~\ref{fig:uc-global}),
+(iv)~la définition de l'équipe Scrum adaptée au contexte individuel du projet,
+(v)~le backlog produit priorisé selon MoSCoW (tableaux~\ref{tab:backlog-bloc1},
+\ref{tab:backlog-bloc2} et \ref{tab:backlog-bloc3}), complété par le backlog
+intégral en annexe~\ref{annexe:backlog-complet}, et
+(vi)~le plan de planification des neuf sprints avec jalons associés. Ces
+livrables constituent la référence de cadrage à laquelle les revues de sprint
+ultérieures seront systématiquement confrontées, conformément au principe de
+traçabilité retenu pour l'ensemble du projet.
+
+Le Sprint~0 étant clos, le chapitre suivant engage le Sprint~1, consacré à la
+conception détaillée de la plateforme : diagrammes de classes et de séquence,
+spécification des contrats d'API entre microservices, modélisation du flux de
+récupération augmentée et structuration du dépôt de code, préalables
+indispensables au développement du socle applicatif traité au Sprint~2.

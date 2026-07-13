@@ -1,0 +1,1589 @@
+% =========================================================
+%  CHAPITRE — Architecture multi-agents pour la sécurité
+%  intelligente (SecureRAG Hub / AI Security Council)
+% =========================================================
+\chapter{Architecture multi-agents pour la sécurité intelligente}
+\label{chap:principal}
+
+% ---------------------------------------------------------
+\section{Introduction et motivation}
+% ---------------------------------------------------------
+
+\subsection{Contexte opérationnel}
+
+Les Security Operations Centers (SOC) contemporains se trouvent confrontés à un défi
+d'échelle sans précédent. Un SOC de dimension intermédiaire reçoit quotidiennement entre
+dix mille et cent cinquante mille événements de sécurité. Si l'écrasante majorité d'entre
+eux relève du faux positif, leur examen ne saurait pour autant être délaissé sans
+s'exposer au risque de laisser échapper les rares incidents authentiques que dissimule
+cette masse. Cette tension entre volume et vigilance engendre, chez les analystes, une
+fatigue cognitive abondamment documentée, dont la conséquence directe réside dans
+l'accroissement du risque de manquement sur les incidents les plus critiques.
+
+L'intégration de l'intelligence artificielle au sein des pipelines SOC a fourni une
+première réponse à ce défi, en automatisant le triage de premier niveau et en accélérant
+la corrélation des alertes. Les architectures déployées reposent néanmoins, de manière
+quasi systématique, sur un paradigme mono-modèle entaché de deux faiblesses structurelles.
+La première tient à l'absence d'auto-vérification : un modèle unique se révèle hors d'état
+de déceler ses propres erreurs depuis l'intérieur de son raisonnement. La seconde procède
+de la sur-confiance calibratoire : les réseaux de neurones profonds tendent à produire des
+probabilités de sortie systématiquement surestimées, entretenant l'illusion d'une certitude
+qui ne reflète en rien la fiabilité réelle de la prédiction~\cite{guo2017calibration}.
+
+\subsection{Évolution de l'architecture d'orchestration}
+
+La première version de SecureRAG Hub reposait sur une architecture à \textbf{Master AI
+unique} (Single Master), dans laquelle un seul moteur de raisonnement central orchestrait
+séquentiellement l'ensemble des agents experts. Bien que fonctionnelle, cette approche
+présentait trois limitations structurelles majeures.
+
+\begin{enumerate}
+  \item \textbf{Point de défaillance unique (SPOF).} Une erreur d'interprétation initiale
+        du Master unique se propageait sans correction possible à l'ensemble du pipeline
+        d'analyse.
+  \item \textbf{Absence de contradiction formalisée.} Aucun mécanisme ne permettait la
+        confrontation automatique d'opinions entre domaines distincts --- par exemple,
+        entre les impératifs techniques urgents et les exigences de conformité légale.
+  \item \textbf{Raisonnement monolithique.} L'agrégation des scores s'effectuait de
+        manière arithmétique simple, sans négociation dynamique entre perspectives
+        expertes.
+\end{enumerate}
+
+Ces limitations ont motivé l'évolution vers une architecture à \textbf{Comité Multi-Master
+AI}, dans laquelle quatre Masters spécialisés collaborent, débattent et résolvent leurs
+désaccords avant de rendre une décision collégiale. Le Tableau~\ref{tab:single_vs_multi}
+synthétise, selon huit critères structurants, les différences entre l'architecture
+initiale à Master unique et l'architecture Multi-Master retenue in fine.
+
+\begin{table}[h!]
+\centering
+\caption{Comparaison entre l'architecture Single Master AI et le Comité Multi-Master AI}
+\label{tab:single_vs_multi}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{p{4.2cm}p{3.6cm}p{3.6cm}}
+\toprule
+\textbf{Critère} & \textbf{Single Master} & \textbf{Multi-Master} \\
+\midrule
+Nombre d'orchestrateurs      & Un orchestrateur unique & Quatre Masters spécialisés et un Coordinateur \\
+Mode de décision             & Centralisé              & Distribué entre les Masters \\
+Débat inter-orchestrateurs   & Absent                  & Formalisé (Inter-Master Discussion Engine) \\
+Tolérance aux erreurs        & Faible (SPOF)           & Élevée (redondance des analyses) \\
+Explicabilité                & Moyenne                 & Complète (traçabilité par Master) \\
+Mode de consensus            & Agrégation arithmétique & Vote pondéré et négocié \\
+Gouvernance                  & Unique                  & Collégiale \\
+Résolution des conflits      & Niveau agent uniquement & Niveau agent \emph{et} niveau Master \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La lecture de ce tableau met en évidence que le gain apporté par l'architecture
+Multi-Master ne se limite pas à une simple redondance des orchestrateurs : c'est
+l'introduction d'un mode de décision distribué, adossé à un débat formalisé et à une
+résolution des conflits à deux niveaux, qui confère au système sa tolérance accrue aux
+erreurs d'interprétation individuelles. À l'inverse, l'architecture Single Master,
+en dépit de sa simplicité opérationnelle, demeure structurellement exposée au risque de
+point de défaillance unique déjà exposé supra.
+
+\subsection{Problématique}
+
+Le présent travail s'articule autour de la problématique suivante : comment concevoir un
+système d'intelligence artificielle destiné à la cybersécurité opérationnelle qui soit tout
+à la fois fiable, explicable et ancré sur des connaissances actualisées, apte à reconnaître
+ses propres incertitudes afin de solliciter une supervision humaine au moment opportun, et
+capable d'apprendre continûment de ses interactions passées ?
+
+\subsection{Objectifs}
+
+Pour répondre à cette problématique, SecureRAG Hub poursuit six objectifs complémentaires.
+
+\begin{enumerate}
+  \item Substituer au point de décision unique une délibération collective organisée en
+        comité de Masters spécialisés, coordonnés par un Global Coordinator AI et assistés
+        d'un Task Planning Engine explicite.
+  \item Doter le système d'un accès en temps réel aux bases de connaissances de référence
+        en cybersécurité, par l'entremise d'un Security RAG Engine.
+  \item Conférer à chaque décision une explicabilité et une auditabilité intégrales,
+        grâce au Decision Journal signé en SHA-256.
+  \item Formaliser le calcul du risque global au moyen d'un Risk Scoring Engine
+        multicritère.
+  \item Permettre au système de mémoriser et de réemployer les décisions antérieures par
+        l'intermédiaire d'un Session Memory persistant.
+  \item Déployer l'ensemble au sein d'un pipeline DevSecOps conforme aux standards de
+        l'industrie.
+\end{enumerate}
+
+\subsection{Contributions}
+
+Ce travail apporte les contributions suivantes :
+\begin{enumerate}
+  \item Une architecture hiérarchique à trois niveaux --- Coordinateur, Masters,
+        Experts --- organisée en quatorze composants intégrés.
+  \item Un Global Coordinator AI assurant la planification, la distribution des tâches
+        et la supervision de la délibération collégiale.
+  \item Un Comité de quatre Masters spécialisés couvrant les dimensions Threat,
+        SOC, Knowledge et Governance.
+  \item Un Inter-Master Discussion Engine gérant les rounds de débat entre Masters.
+  \item Un Task Planning Engine procédant à la décomposition explicite de chaque requête
+        en sous-tâches planifiées.
+  \item Un Session Memory autorisant la réutilisation des IOC, des domaines et des
+        décisions déjà connus.
+  \item Un Risk Scoring Engine multicritère conjuguant les scores IOC, MITRE, modèles
+        et l'accord inter-Masters.
+  \item Un Conflict Resolution Engine à deux niveaux formalisant la détection et la
+        résolution des désaccords inter-agents et inter-Masters.
+  \item Un AI Trust Engine assurant la surveillance continue de la disponibilité, de la
+        latence, de la précision et du taux d'hallucination de chaque modèle.
+  \item Une Learning Feedback Loop ajustant dynamiquement les poids des Masters et des
+        agents à partir des validations émises par les analystes SOC.
+  \item Une formalisation mathématique complète de chacun des composants.
+\end{enumerate}
+
+% ---------------------------------------------------------
+\section{État de l'art}
+\label{sec:etat_de_lart}
+% ---------------------------------------------------------
+% ---------------------------------------------------------
+\subsection{Modèles spécialisés en cybersécurité}
+% ---------------------------------------------------------
+
+Plusieurs modèles de langage ont fait l'objet d'une adaptation ou d'un pré-entraînement
+sur des corpus propres à la cybersécurité. CySecBERT~\cite{bayer2022cysecbert} constitue,
+à cet égard, un modèle BERT spécialisé sur des textes de sécurité informatique, dont les
+gains se révèlent significatifs sur les tâches de classification d'alertes et de
+corrélation d'IOC, comparativement aux modèles génériques. De tels modèles forment les
+briques élémentaires des Expert Agents de SecureRAG Hub.
+
+\subsection{Architectures multi-agents à base de LLM}
+
+Les systèmes multi-agents (SMA) organisent la résolution de problèmes complexes par la
+coopération d'agents autonomes spécialisés. L'avènement de cadres d'orchestration tels
+qu'AutoGen~\cite{wu2023autogen}, CrewAI~\cite{crewai2024} et
+LangGraph~\cite{langgraph2024} a rendu praticable le déploiement coopératif de plusieurs
+LLM. Ces architectures autorisent la spécialisation des rôles, la parallélisation des
+traitements et l'élaboration de décisions collectives dont la robustesse excède celle d'un
+agent considéré isolément.
+
+\subsection{Débat inter-LLM et auto-raffinement}
+
+Du et al.~\cite{du2023multiagent} ont établi que le débat structuré entre plusieurs
+instances de LLM rehausse la précision factuelle et la robustesse du raisonnement.
+Shinn et al.~\cite{shinn2023reflexion} proposent quant à eux Reflexion, mécanisme
+d'auto-raffinement par rétroaction verbale. Ces travaux constituent l'assise théorique du
+protocole de délibération de l'Inter-Master Discussion Engine.
+
+\subsection{Mixture of Experts et routage dynamique}
+
+L'architecture Mixture of Experts (MoE), formalisée par Jacobs et al.\ puis déployée à
+grande échelle dans Switch Transformers et Mixtral, introduit un routage dynamique
+conditionnel en vertu duquel, pour chaque entrée, seul un sous-ensemble d'experts se
+trouve activé. Ce principe inspire directement le mécanisme de sélection dynamique des
+Expert Agents opéré par chaque Master AI.
+
+\subsection{RAG en cybersécurité}
+
+La génération augmentée par récupération (RAG) remédie à l'obsolescence des connaissances
+internes des LLM~\cite{lewis2020rag}. Le Corrective RAG~\cite{yan2024corrective} y adjoint
+une évaluation de la pertinence des documents récupérés, tandis que le
+Self-RAG~\cite{asai2024selfrag} introduit une réflexion sur la nécessité même de procéder
+à la récupération. Dans le champ de la cybersécurité, le paradigme RAG se prête tout
+particulièrement à l'exploitation des bases MITRE ATT\&CK, NVD/CVE et Sigma Rules.
+
+\subsection{Théorie du consensus et algorithmes de vote}
+
+Le théorème du jury de Condorcet~\cite{condorcet1785} établit qu'un ensemble d'agents
+imparfaitement corrélés parvient collectivement à des décisions de meilleure qualité que
+celles d'un agent isolé. Nitzan et Paroush~\cite{nitzan1982} ont prolongé ce résultat au
+vote pondéré, démontrant l'optimalité d'une pondération des voix proportionnée à la
+compétence relative de chaque votant. Ces résultats théoriques fondent en droit le Comité
+Multi-Master AI de SecureRAG Hub.
+
+% ---------------------------------------------------------
+\subsection{Positionnement de SecureRAG Hub au regard de l'existant}
+% ---------------------------------------------------------
+
+Les travaux exposés supra, bien qu'ayant chacun contribué à l'édification théorique
+et technique de SecureRAG Hub, ne sauraient être confondus avec la solution proposée
+dans le présent mémoire. Le Tableau~\ref{tab:soa_comparison} confronte les principales
+architectures recensées à SecureRAG Hub selon les critères structurants dégagés en
+introduction --- nature de l'orchestration, mode de décision, existence d'un débat
+formalisé, planification explicite des tâches et persistance mémorielle.
+
+\begin{table}[h!]
+\centering
+\caption{Positionnement comparatif de SecureRAG Hub au regard des travaux existants}
+\label{tab:soa_comparison}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{p{2.8cm}p{2.0cm}p{2.2cm}p{1.6cm}p{1.8cm}p{1.8cm}}
+\toprule
+\textbf{Travaux} & \textbf{Orchestration} & \textbf{Décision} & \textbf{Débat} &
+  \textbf{Planif.\ explicite} & \textbf{Mémoire persistante} \\
+\midrule
+CySecBERT~\cite{bayer2022cysecbert}      & Mono-modèle    & Centralisée  & Non & Non & Non \\
+AutoGen~\cite{wu2023autogen}             & Multi-agents   & Distribuée   & Non & Non & Non \\
+CrewAI~\cite{crewai2024}                 & Multi-agents   & Distribuée   & Non & Partielle & Non \\
+LangGraph~\cite{langgraph2024}           & Multi-agents   & Distribuée   & Non & Oui & Non \\
+Corrective RAG~\cite{yan2024corrective}  & Mono-modèle    & Centralisée  & Non & Non & Non \\
+Self-RAG~\cite{asai2024selfrag}          & Mono-modèle    & Centralisée  & Non & Non & Non \\
+\textbf{SecureRAG Hub (Multi-Master)}    & \textbf{Comité hiérarchique} &
+  \textbf{Distribuée et pondérée} & \textbf{Oui} & \textbf{Oui} & \textbf{Oui} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'examen du Tableau~\ref{tab:soa_comparison} révèle que si les cadres d'orchestration
+multi-agents génériques tels qu'AutoGen, CrewAI ou LangGraph autorisent effectivement
+une distribution de la décision, aucun d'entre eux n'institue de protocole de débat
+formalisé entre orchestrateurs de haut niveau, ni ne persiste de mémoire de session
+exploitable d'une requête à l'autre. Les approches RAG spécialisées, quant à elles,
+demeurent structurellement mono-modèles et ne sauraient, à ce titre, bénéficier des
+propriétés de tolérance aux erreurs propres à une architecture collégiale. C'est
+précisément la conjonction de ces propriétés --- délibération inter-Master, planification
+explicite et mémoire persistante --- qui fonde l'originalité de SecureRAG Hub au regard
+de l'état de l'art recensé.
+
+
+\subsection{Lacunes identifiées}
+
+L'examen de la littérature met en évidence plusieurs lacunes que SecureRAG Hub se propose
+de combler :
+\begin{enumerate}
+  \item l'absence d'une hiérarchie d'orchestration à plusieurs niveaux permettant la
+        spécialisation des raisonnements par domaine ;
+  \item l'absence de débat formalisé entre orchestrateurs de haut niveau ;
+  \item l'absence de planification explicite des tâches préalablement à l'activation des
+        agents ;
+  \item l'absence de mémoire de session autorisant la réutilisation des décisions
+        antérieures ;
+  \item l'absence de moteur de scoring de risque multicritère formalisé ;
+  \item l'absence de moteur de résolution de conflits à deux niveaux ;
+  \item l'absence d'une surveillance de la santé des modèles intégrée à la boucle de
+        décision ;
+  \item l'absence d'une boucle d'apprentissage continu ajustant les poids des agents à
+        l'évolution des menaces.
+\end{enumerate}
+
+% ---------------------------------------------------------
+\section{Architecture globale}
+\label{sec:architecture_globale}
+% ---------------------------------------------------------
+% =========================================================
+\subsection{Vue d'ensemble hiérarchique en trois niveaux}
+% =========================================================
+
+L'architecture de SecureRAG Hub s'articule autour d'une hiérarchie à trois niveaux
+fonctionnels distincts, organisés en quatorze composants interdépendants, dont la
+Figure~\ref{fig:multimaster_global} restitue l'agencement complet.
+
+\begin{description}
+  \item[Niveau 1 — Coordination.] Le \emph{Global Coordinator AI} reçoit la requête,
+        active le Task Planning Engine, consulte le Session Memory et distribue les
+        sous-tâches aux quatre Masters spécialisés.
+  \item[Niveau 2 — Orchestration spécialisée.] Les quatre \emph{Master AI} ---
+        Threat, SOC, Knowledge et Governance --- conduisent chacun une analyse
+        indépendante au sein de leur domaine, puis participent au débat inter-Master
+        animé par l'Inter-Master Discussion Engine.
+  \item[Niveau 3 — Analyse experte.] Les \emph{Expert Agents} et les modèles LLM
+        spécialisés, activés par leur Master respectif, produisent les analyses
+        thématiques enrichies par le Security RAG Engine.
+\end{description}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+  base/.style={
+    draw=#1, fill=#1!12, line width=0.8pt,
+    rounded corners=5pt, align=center,
+    font=\small\bfseries,
+    minimum width=4.8cm, minimum height=0.85cm,
+  },
+  purple/.style ={base=clrPurple, text=clrPurple!60!black},
+  blue/.style   ={base=clrBlue,   text=clrBlue!60!black},
+  coral/.style  ={base=clrCoral,  text=clrCoral!70!black},
+  amber/.style  ={base=clrAmber,  text=clrAmber!70!black},
+  teal/.style   ={base=clrTeal,   text=clrTeal!60!black},
+  green/.style  ={base=clrGreen,  text=clrGreen!70!black},
+  layer/.style={
+    draw=gray!35, fill=gray!4,
+    dashed, line width=0.6pt,
+    rounded corners=8pt,
+    inner xsep=10pt, inner ysep=8pt,
+  },
+  main/.style ={-{Latex[length=3.5pt,width=3pt]},
+                line width=1.0pt, color=gray!65},
+  mem/.style  ={-{Latex[length=3pt,width=2.5pt]},
+                line width=0.8pt, color=clrBlue, dashed},
+  learn/.style={-{Latex[length=3pt,width=2.5pt]},
+                line width=0.8pt, color=clrTeal, dashed},
+  debate/.style={-{Latex[length=3pt,width=2.5pt]},
+                line width=0.8pt, color=clrAmber, dashed},
+  audit/.style={-{Latex[length=3pt,width=2.5pt]},
+                line width=0.7pt, color=clrGray, dashed, opacity=0.7},
+]
+
+%% ── Niveau 0 : Entrée ────────────────────────────────
+\node[teal]   (Q)   at (0,    0)    {Requête SOC \quad $x \in \mathcal{X}$};
+
+%% ── Niveau 1 : Coordination ──────────────────────────
+\node[purple] (GC)  at (0,   -2.0) {Global Coordinator AI \quad $\mathcal{G}$};
+\node[blue]   (TPE) at (-5.5,-2.0) {Task Planning Engine \quad $\mathcal{P}$};
+\node[blue]   (MEM) at ( 5.5,-2.0) {Session Memory \quad $\mathcal{M}$};
+
+%% ── Niveau 2 : Masters ───────────────────────────────
+\node[coral]  (TM)  at (-7.5,-4.5) {\textbf{Threat Master AI}\\\small$\omega=0.35$};
+\node[coral]  (SM)  at (-2.5,-4.5) {\textbf{SOC Master AI}\\\small$\omega=0.30$};
+\node[coral]  (KM)  at ( 2.5,-4.5) {\textbf{Knowledge Master AI}\\\small$\omega=0.25$};
+\node[coral]  (GM)  at ( 7.5,-4.5) {\textbf{Governance Master AI}\\\small$\omega=0.10$};
+
+%% ── Niveau 3 : Experts ───────────────────────────────
+\node[amber]  (TE)  at (-7.5,-6.5)
+  {\footnotesize Email / IOC\\\footnotesize Malware / CTI};
+\node[amber]  (SE)  at (-2.5,-6.5)
+  {\footnotesize MITRE / Sigma\\\footnotesize SOC / IR};
+\node[amber]  (KE)  at ( 2.5,-6.5)
+  {\footnotesize RAG / CVE\\\footnotesize Documentation};
+\node[amber]  (GE)  at ( 7.5,-6.5)
+  {\footnotesize Compliance\\\footnotesize Audit / Policy};
+
+%% ── Débat inter-Master ───────────────────────────────
+\node[purple] (DB)  at (0,   -8.5) {Inter-Master Discussion Engine \quad $\mathcal{B}$};
+\node[blue]   (CR)  at ( 5.5,-8.5) {Conflict Resolution Engine \quad $\mathcal{D}$};
+\node[blue]   (TR)  at (-5.5,-8.5) {AI Trust Engine \quad $\mathcal{T}$};
+
+%% ── Fusion et décision ───────────────────────────────
+\node[amber]  (WC)  at (0,  -10.5) {Weighted Consensus Engine \quad $\mathcal{C}$};
+\node[amber]  (RS)  at (0,  -12.0) {Risk Scoring Engine \quad $\mathcal{S}$};
+
+%% ── Explicabilité et apprentissage ───────────────────
+\node[teal]   (EX)  at (0,  -13.5) {Explainability Engine \quad $\mathcal{E}$};
+\node[teal]   (DJ)  at (0,  -15.0) {Decision Journal \quad $\mathcal{J}$};
+\node[green]  (LF)  at ( 5.5,-15.0){Learning Feedback Loop \quad $\mathcal{L}$};
+
+%% ── Fonds de couche ──────────────────────────────────
+\begin{pgfonlayer}{background}
+  \node[layer, fit=(GC)(TPE)(MEM),
+        label={[font=\tiny\itshape,text=gray!60]north west:N1 — Coordination}] {};
+  \node[layer, fit=(TM)(SM)(KM)(GM),
+        label={[font=\tiny\itshape,text=gray!60]north west:N2 — Orchestration spécialisée}] {};
+  \node[layer, fit=(TE)(SE)(KE)(GE),
+        label={[font=\tiny\itshape,text=gray!60]north west:N3 — Analyse experte}] {};
+  \node[layer, fit=(DB)(CR)(TR),
+        label={[font=\tiny\itshape,text=gray!60]north west:N4 — Délibération}] {};
+  \node[layer, fit=(WC)(RS),
+        label={[font=\tiny\itshape,text=gray!60]north west:N5 — Décision}] {};
+  \node[layer, fit=(EX)(DJ)(LF),
+        label={[font=\tiny\itshape,text=gray!60]north west:N6 — Explicabilité et apprentissage}] {};
+\end{pgfonlayer}
+
+%% ── Flux principal ───────────────────────────────────
+\draw[main] (Q)   -- (GC);
+\draw[main] (GC)  -- (TPE);
+\draw[main] (GC)  -- (MEM);
+\draw[main] (GC)  -- (TM);
+\draw[main] (GC)  -- (SM);
+\draw[main] (GC)  -- (KM);
+\draw[main] (GC)  -- (GM);
+
+\draw[main] (TM)  -- (TE);
+\draw[main] (SM)  -- (SE);
+\draw[main] (KM)  -- (KE);
+\draw[main] (GM)  -- (GE);
+
+\draw[main] (TM.south) -- ++(0,-0.3) -| (DB.north);
+\draw[main] (SM.south) -- ++(0,-0.3) -| (DB.north);
+\draw[main] (KM.south) -- ++(0,-0.3) -| (DB.north);
+\draw[main] (GM.south) -- ++(0,-0.3) -| (DB.north);
+
+\draw[main] (DB)  -- (WC);
+\draw[main] (WC)  -- (RS);
+\draw[main] (RS)  -- (EX);
+\draw[main] (EX)  -- (DJ);
+
+%% ── Flux mémoire / trust ─────────────────────────────
+\draw[mem]  (MEM.south) -- ++(0,-0.5) -|
+  node[near end, above, font=\tiny\itshape, text=clrBlue]{IOC connus} (TM.north);
+\draw[mem]  (TR.north)  --
+  node[right, font=\tiny\itshape, text=clrBlue]{santé} (GC.south);
+
+%% ── Flux conflit / débat ─────────────────────────────
+\draw[debate] (DB.east) --
+  node[above, font=\tiny\itshape, text=clrAmber]{désaccord} (CR.west);
+\draw[debate] (CR.north) -- ++(0,0.4) |- (DB.east);
+
+%% ── Flux apprentissage ───────────────────────────────
+\draw[learn] (DJ.east) --
+  node[above, font=\tiny\itshape, text=clrTeal]{feedback} (LF.west);
+\draw[learn] (LF.north) -- ++(0,0.6) |- (TR.east);
+
+%% ── Audit ────────────────────────────────────────────
+\draw[audit] (DJ.west) -- ++(-1.2,0) --
+  node[left, font=\tiny\itshape, text=clrGray]{audit}
+  ++(0,13.2) -- (GC.west);
+
+%% ── Légende ──────────────────────────────────────────
+\matrix [
+  draw=gray!30, rounded corners=4pt,
+  fill=gray!5, line width=0.5pt,
+  column sep=6pt, row sep=3pt,
+  font=\tiny,
+  below right=0.5cm and -1cm of DJ,
+  anchor=north west,
+] {
+  \draw[main,  line width=0.9pt](0,0)--(0.7,0); &
+  \node[font=\tiny]{Flux principal}; &
+  \draw[mem](0,0)--(0.7,0); &
+  \node[font=\tiny]{Mémoire / Trust}; \\
+  \draw[learn](0,0)--(0.7,0); &
+  \node[font=\tiny]{Apprentissage}; &
+  \draw[debate](0,0)--(0.7,0); &
+  \node[font=\tiny]{Débat / Conflit}; \\
+  \draw[audit](0,0)--(0.7,0); &
+  \node[font=\tiny]{Audit journal}; & & \\
+};
+
+\end{tikzpicture}
+}%
+\caption{Architecture hiérarchique Multi-Master de SecureRAG Hub ---
+         trois niveaux d'orchestration et quatorze composants.}
+\label{fig:multimaster_global}
+\end{figure}
+
+% =========================================================
+\subsection{Organisation en six couches fonctionnelles}
+% =========================================================
+
+\begin{description}
+  \item[Couche N1 — Coordination.]
+    Le \emph{Global Coordinator AI} reçoit la requête, active le
+    \emph{Task Planning Engine} pour décomposer les sous-tâches, et consulte
+    le \emph{Session Memory} pour enrichir le contexte d'analyse.
+
+  \item[Couche N2 — Orchestration spécialisée.]
+    Les quatre \emph{Master AI} (Threat, SOC, Knowledge, Governance) conduisent
+    chacun une analyse indépendante au sein de leur domaine de compétence.
+
+  \item[Couche N3 — Analyse experte.]
+    Les \emph{Expert Agents} activés par leur Master respectif produisent les
+    analyses thématiques enrichies par le \emph{Security RAG Engine}.
+
+  \item[Couche N4 — Délibération.]
+    L'\emph{Inter-Master Discussion Engine} anime le débat entre Masters.
+    Le \emph{Conflict Resolution Engine} arbitre les désaccords persistants.
+    L'\emph{AI Trust Engine} surveille la santé des modèles en continu.
+
+  \item[Couche N5 — Décision.]
+    Le \emph{Weighted Consensus Engine} agrège les votes des Masters selon leurs
+    poids de compétence. Le \emph{Risk Scoring Engine} quantifie la gravité globale
+    de la menace.
+
+  \item[Couche N6 — Explicabilité et apprentissage.]
+    L'\emph{Explainability Engine} produit les rapports auditables. Le
+    \emph{Decision Journal} archive chaque décision. La \emph{Learning Feedback
+    Loop} met à jour les poids des Masters et recalibre l'AI Trust Engine.
+\end{description}
+
+% ---------------------------------------------------------
+% ---------------------------------------------------------
+\section{Task Planning Engine}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+Le Task Planning Engine~$\mathcal{P}$ constitue le premier composant activé dès la
+réception d'une requête. Il lui incombe de décomposer explicitement la requête entrante
+$x$ en un plan d'exécution structuré $\Pi = (\tau_1, \tau_2, \ldots, \tau_k)$, en amont de
+toute activation de Master ou d'agent. Une telle décomposition permet de prévenir les
+traitements redondants, d'optimiser l'ordonnancement des tâches et de doter le Global
+Coordinator AI d'une représentation structurée de l'analyse à mener.
+
+\subsection{Fonctionnement}
+
+Pour une requête de type \texttt{phishing\_analysis}, le Task Planning Engine élabore
+le plan ci-après :
+
+\begin{tcolorbox}[colback=lightgreen, colframe=clrPlannerBorder,
+    title={\small\bfseries Exemple de plan généré par le Task Planning Engine}]
+\footnotesize
+\begin{tabular}{lll}
+$\tau_1$ & Analyse des en-têtes de l'email (SMTP, SPF, DKIM, DMARC) & Threat Master AI \\
+$\tau_2$ & Extraction et analyse des URLs présentes dans le corps    & Threat Master AI \\
+$\tau_3$ & Analyse sémantique du corps (ingénierie sociale)          & Threat Master AI \\
+$\tau_4$ & Vérification des IOC extraits (domaines, IPs, hachages)   & Threat Master AI \\
+$\tau_5$ & Interrogation MITRE ATT\&CK (mapping des techniques)      & SOC Master AI    \\
+$\tau_6$ & Corrélation avec les flux Threat Intelligence              & SOC Master AI    \\
+$\tau_7$ & Vérification conformité et politique de sécurité          & Governance Master AI \\
+$\tau_8$ & Synthèse et génération du rapport collégial               & Coordinator   \\
+\end{tabular}
+\end{tcolorbox}
+
+\subsection{Formalisation}
+
+Soit $x \in \mathcal{X}$ une requête et $\theta_c$ le type de requête établi par
+le classificateur. Le Task Planning Engine produit alors un plan :
+\begin{equation}
+  \Pi = \mathcal{P}(x, \theta_c, \mathcal{M})
+      = \bigl\{(\tau_j, M_j, p_j)\bigr\}_{j=1}^{k}
+\end{equation}
+où $\mathcal{M}$ désigne l'état courant du Session Memory, $M_j$ le Master cible de la
+tâche $\tau_j$, et $p_j$ sa priorité d'exécution.
+
+Cette formalisation traduit le plan d'exécution en un triplet exploitable par le Global
+Coordinator AI : chaque sous-tâche $\tau_j$ se voit assigner non seulement un Master
+destinataire $M_j$, mais également une priorité $p_j$ qui détermine son ordonnancement
+au sein du pipeline. La dépendance du plan $\Pi$ à l'état courant du Session Memory
+$\mathcal{M}$ permet en outre au Task Planning Engine d'omettre certaines sous-tâches
+devenues superflues --- par exemple la vérification d'un IOC déjà connu --- ce qui
+explique la réduction de 22\,\% des appels d'agents redondants rapportée en
+section~1.18.1.
+
+
+\section{Session Memory}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+Le Session Memory~$\mathcal{M}$ constitue un référentiel persistant des connaissances
+issues des analyses antérieures. Il dispense le système de traiter chaque requête
+\textit{ex nihilo} : dès lors qu'un IOC a déjà fait l'objet d'une analyse, son verdict peut
+être réutilisé tel quel ou, à tout le moins, servir à amorcer la délibération.
+
+\subsection{Structure}
+
+Le Session Memory organise les connaissances persistantes en six tables distinctes,
+dont le Tableau~\ref{tab:memory} détaille la clé d'indexation et la nature des valeurs
+associées.
+
+\begin{table}[h!]
+\centering
+\caption{Structure du Session Memory}
+\label{tab:memory}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{3.2cm} p{4.5cm} p{5.0cm}}
+\toprule
+\textbf{Table} & \textbf{Clé} & \textbf{Valeur} \\
+\midrule
+\texttt{known\_ioc}           & Hachage / IP / Domaine    & Verdict, confiance, horodatage \\
+\texttt{known\_domains}       & Domaine                   & Réputation, première observation \\
+\texttt{historical\_decisions}& ID de requête             & Verdict final, consensus, Masters \\
+\texttt{master\_weights}      & (Master, type\_requête)   & Poids de confiance courant \\
+\texttt{agent\_weights}       & (agent, type\_requête)    & Poids de confiance courant \\
+\texttt{previous\_consensus}  & Signature d'artefact      & Score de consensus antérieur \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'organisation retenue distingue les connaissances factuelles, consignées dans les
+tables \texttt{known\_ioc} et \texttt{known\_domains}, des connaissances procédurales
+que constituent les poids courants des Masters et des agents. Cette séparation permet
+au système de réutiliser un verdict déjà établi sans recalcul, tout en conservant, dans
+les tables de poids, la trace de l'évolution des compétences relatives au fil des
+validations successives opérées par la Learning Feedback Loop. L'impact opérationnel de
+cette persistance est mesurable : comme il sera rapporté section~1.18.1, la réutilisation
+des IOC et des décisions déjà connus abaisse la latence moyenne de 1{,}4~seconde et
+contribue à la réduction de 22\,\% des appels d'agents redondants, les requêtes portant
+sur des artefacts déjà traités ne déclenchant plus l'ensemble du pipeline d'analyse.
+
+\subsection{Formalisation}
+
+La récupération de la mémoire pertinente pour une requête entrante ne procède pas
+d'une simple correspondance exacte des clés, mais d'une similarité sémantique, ainsi
+que le formalise l'équation suivante :
+\begin{equation}
+  \mathcal{M}(x) = \bigl\{ m_j \in \mathcal{M} \;\big|\;
+    \cos\!\bigl(\mathbf{e}(x), \mathbf{e}(m_j)\bigr) \geq \delta_m \bigr\}
+\end{equation}
+où $\delta_m \in [0,1]$ désigne le seuil de pertinence.
+
+Cette formulation autorise le rapprochement d'une requête entrante avec des décisions
+antérieures qui, sans lui être strictement identiques, en partagent la substance
+sémantique --- par exemple, deux courriels de phishing recourant à des formulations
+distinctes mais à une intention frauduleuse similaire. Le seuil $\delta_m$ arbitre ainsi
+le compromis entre l'exhaustivité de la récupération et la pertinence des éléments
+mémoriels effectivement mobilisés : un seuil trop bas exposerait le système à
+l'exploitation de précédents non pertinents, tandis qu'un seuil trop élevé priverait
+le Global Coordinator AI du bénéfice de l'expérience accumulée.
+
+% ---------------------------------------------------------
+\section{Global Coordinator AI}
+% ---------------------------------------------------------
+
+\subsection{Positionnement fonctionnel}
+
+Le Global Coordinator AI~$\mathcal{G}$ occupe le sommet de la hiérarchie de
+SecureRAG Hub. À la différence du Master AI unique de la version précédente, il ne
+produit pas lui-même d'analyse de sécurité : sa mission est exclusivement
+coordinatrice. Il réceptionne la requête, active le Task Planning Engine, distribue
+les sous-tâches aux quatre Masters spécialisés, supervise le débat inter-Master et
+synthétise la décision collégiale finale.
+
+\subsection{Cycle de responsabilités}
+
+Au cours du traitement de chaque requête, le Global Coordinator AI exerce les
+fonctions successives suivantes.
+
+\begin{enumerate}
+  \item \textbf{Vérification préliminaire.} Détection immédiate des entrées vides,
+        nulles ou non analysables, entraînant l'interruption du pipeline et l'émission
+        d'un verdict \texttt{ERREUR\_INPUT}.
+  \item \textbf{Activation du Task Planning Engine.} Décomposition de la requête
+        en sous-tâches $\Pi$ et affectation de chaque tâche à son Master cible.
+  \item \textbf{Enrichissement mémoriel.} Consultation du Session Memory aux fins
+        d'identifier les IOC et les décisions déjà connus.
+  \item \textbf{Classification.} Détermination de la catégorie fonctionnelle de la
+        requête parmi les types pris en charge.
+  \item \textbf{Filtrage Trust Engine.} Vérification de la disponibilité et de la
+        santé de chaque Master avant activation.
+  \item \textbf{Distribution des missions.} Transmission à chaque Master d'une
+        mission structurée correspondant à ses sous-tâches assignées.
+  \item \textbf{Supervision du débat.} Animation de l'Inter-Master Discussion Engine
+        et déclenchement du Conflict Resolution Engine si nécessaire.
+  \item \textbf{Consolidation.} Collecte des rapports des Masters et transmission
+        au Weighted Consensus Engine.
+  \item \textbf{Rapport final.} Génération du Decision Journal et archivage dans
+        le Session Memory.
+\end{enumerate}
+
+\subsection{Table de routage des Masters}
+
+L'affectation des Masters à une requête donnée ne procède pas d'une activation
+systématique de l'ensemble du comité, mais d'un routage conditionné par le type de
+requête, ainsi que le détaille le Tableau~\ref{tab:master_routing}.
+
+\begin{table}[h!]
+\centering
+\caption{Affectation des types de requêtes aux Masters spécialisés}
+\label{tab:master_routing}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{3.2cm} p{4.0cm} p{4.0cm} p{1.8cm}}
+\toprule
+\textbf{Type de requête} & \textbf{Masters obligatoires} &
+\textbf{Masters optionnels} & \textbf{Poids ajusté} \\
+\midrule
+\texttt{phishing\_analysis}   & Threat, SOC        & Knowledge, Governance & Standard \\
+\texttt{url\_analysis}        & Threat, Knowledge  & SOC                   & Standard \\
+\texttt{ioc\_analysis}        & Threat, SOC        & Knowledge              & Standard \\
+\texttt{cve\_analysis}        & Knowledge, SOC     & Governance             & Standard \\
+\texttt{malware\_analysis}    & Threat, SOC        & Knowledge              & Standard \\
+\texttt{siem\_investigation}  & SOC, Threat        & Knowledge, Governance  & Standard \\
+\texttt{incident\_active}     & SOC, Threat        & Governance             & Threat$\uparrow$ \\
+\texttt{kubernetes\_incident} & SOC, Knowledge     & Governance             & SOC$\uparrow$ \\
+\texttt{cloud\_incident}      & SOC, Knowledge     & Governance, Threat     & Standard \\
+\texttt{compliance\_audit}    & Governance, Knowledge & SOC                 & Gov$\uparrow$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'examen du Tableau~\ref{tab:master_routing} fait apparaître une asymétrie nette : le
+Threat Master AI et le SOC Master AI figurent parmi les Masters obligatoires dans la
+quasi-totalité des types de requêtes, tandis que le Knowledge Master AI n'est mobilisé
+qu'en présence d'une dimension documentaire ou technique (analyse CVE, incident cloud
+ou Kubernetes) et le Governance Master AI essentiellement pour les audits de
+conformité. Cette distribution reflète la prééminence opérationnelle de la détection de
+menace et du triage d'alertes, qui constituent le cœur de l'activité d'un SOC. Le
+routage répond par ailleurs à un double impératif d'économie computationnelle et de
+pertinence analytique : solliciter systématiquement les quatre Masters pour chaque
+requête alourdirait inutilement la latence globale sans bénéfice proportionné pour les
+cas où la dimension réglementaire, par exemple, est manifestement hors de propos. La
+colonne « Poids ajusté » signale enfin les configurations dans lesquelles le poids
+nominal d'un Master --- tel que fixé au Tableau~\ref{tab:single_vs_multi} --- se trouve
+temporairement rehaussé : c'est le cas du Threat Master AI pour les incidents actifs,
+où la rapidité de détection prime, ou du Governance Master AI pour les audits de
+conformité, où sa compétence devient prépondérante.
+
+\section{AI Trust Engine}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+L'AI Trust Engine~$\mathcal{T}$ assure la surveillance continue de l'état de santé de
+chaque Master et de chaque Expert Agent. Il met à la disposition du Global Coordinator AI
+une vue en temps réel autorisant l'exclusion des modèles indisponibles, dégradés ou
+affectés d'un taux d'hallucination anormalement élevé.
+
+\subsection{Métriques surveillées}
+
+Pour chaque modèle $m_i$ (Master ou Expert Agent), l'AI Trust Engine maintient
+un vecteur d'état :
+\begin{equation}
+  \mathbf{s}_i = \bigl(a_i,\; \lambda_i,\; \mu_i,\; \epsilon_i,\; h_i\bigr)
+\end{equation}
+où $a_i \in \{0,1\}$ dénote la disponibilité, $\lambda_i$ la latence moyenne (ms),
+$\mu_i$ la précision historique, $\epsilon_i$ le taux d'erreur récent, et $h_i$ le
+taux d'hallucination estimé.
+
+
+\subsection{Score de confiance agrégé}
+
+\begin{equation}
+  \text{trust}(m_i) = a_i \cdot
+    \left( w_\mu \mu_i - w_\epsilon \epsilon_i - w_h h_i
+           - w_\lambda \min\!\bigl(1,\; \lambda_i / \lambda_{\max}\bigr) \right)
+\end{equation}
+avec $w_\mu + w_\epsilon + w_h + w_\lambda = 1$. Tout modèle pour lequel
+$\text{trust}(m_i) < \delta_t$ se trouve écarté par le Global Coordinator AI.
+
+Cette formalisation traduit un arbitrage explicite entre quatre dimensions
+potentiellement antagonistes de la fiabilité d'un modèle. Le facteur multiplicatif
+$a_i \in \{0,1\}$ agit comme une condition d'exclusion immédiate : un modèle indisponible
+se voit attribuer un score de confiance nul, indépendamment de ses performances
+historiques. Pour les modèles disponibles, le score résulte d'une combinaison linéaire
+où la précision historique $\mu_i$ contribue positivement, tandis que le taux d'erreur
+$\epsilon_i$, le taux d'hallucination $h_i$ et la latence normalisée pénalisent
+symétriquement le score final. La normalisation de la latence par $\lambda_{\max}$ et
+son plafonnement à l'unité garantissent qu'un modèle exagérément lent ne puisse faire
+chuter le score en deçà de ce que son inefficacité justifie réellement. Le seuil
+d'exclusion $\delta_t$, fixé empiriquement, matérialise ainsi le principe de précaution
+retenu par le système : mieux vaut écarter temporairement un modèle dégradé que risquer
+une analyse fondée sur des prédictions non fiables.
+
+\section{Security RAG Engine}
+% ---------------------------------------------------------
+
+\subsection{Architecture de récupération}
+
+Le Security RAG Engine~$\mathcal{R}$ interroge en temps réel quatre bases de référence.
+
+\begin{description}
+  \item[MITRE ATT\&CK.] Taxonomie des tactiques, techniques et procédures adverses.
+  \item[NVD/CVE.] Base nationale de vulnérabilités, actualisée quotidiennement.
+  \item[Sigma Rules.] Règles de détection génériques destinées aux SIEM.
+  \item[Threat Intelligence feeds.] Flux d'IOC émanant de sources ouvertes (MISP,
+        OTX, ThreatFox) comme de sources commerciales.
+\end{description}
+
+
+\subsection{Formalisation}
+
+La récupération RAG conduite, pour le Master $M_k$ face à la requête $x$, produit
+un contexte documentaire par sélection des $k$ documents les plus proches
+sémantiquement :
+\begin{equation}
+  \mathcal{R}(x, M_k) = \mathop{\mathrm{top}\text{-}k}\limits_{d \in \mathcal{D}_k}
+    \cos\!\bigl(\mathbf{e}(x \oplus r_k), \mathbf{e}(d)\bigr)
+\end{equation}
+où $r_k$ désigne la spécialisation du Master $M_k$, $\mathcal{D}_k$ son sous-index
+documentaire privilégié et $\oplus$ l'opérateur de concaténation.
+
+La concaténation de la requête $x$ avec la spécialisation $r_k$ du Master avant
+calcul de la similarité constitue le mécanisme central de cette formalisation : elle
+permet à un même artefact de sécurité de donner lieu à des récupérations documentaires
+distinctes selon le Master interrogateur, chaque Master n'accédant qu'à son
+sous-index $\mathcal{D}_k$ privilégié tel que détaillé en section~1.9. Un même email
+suspect sera ainsi rapproché, du point de vue du Threat Master AI, de signatures de
+malwares connues, tandis que le Governance Master AI y recherchera des implications en
+matière de notification réglementaire.
+
+\section{Comité Multi-Master AI}
+% ---------------------------------------------------------
+
+\subsection{Principe de spécialisation}
+
+Le Comité Multi-Master AI constitue la contribution architecturale centrale de SecureRAG
+Hub. Il repose sur la conviction qu'un incident de cybersécurité ne saurait être
+appréhendé sous un angle unique, fût-il expert : la détection d'une menace, son
+contextualisation tactique, sa documentation dans les bases de référence et sa conformité
+aux politiques de sécurité constituent quatre dimensions complémentaires qui appellent
+quatre raisonnements distincts.
+
+Chaque Master AI est doté d'un poids de compétence $\omega_i$ reflétant son importance
+relative dans la décision finale, d'un ensemble d'Expert Agents spécialisés qu'il pilote
+directement, et d'un accès privilégié à un sous-ensemble de la base documentaire RAG.
+
+\subsection{Threat Master AI ($\omega = 0{,}35$)}
+
+Le Threat Master AI se consacre à la détection des charges utiles malveillantes, à
+l'analyse sémantique des vecteurs d'attaque et à la corrélation des indicateurs de
+compromission.
+
+\begin{description}
+  \item[Expert Agents associés.] Expert 1, Expert 2, Expert 3,
+        Expert 4.
+  \item[Bases RAG privilégiées.] Flux CTI (MISP, OTX, ThreatFox), Malware Bazaar,
+        VirusTotal, Sigma Rules.
+  \item[Domaines de compétence.] Phishing, spearphishing, détection de logiciels
+        malveillants, analyse d'IOC, identification d'acteurs de menace.
+\end{description}
+
+\subsection{SOC Master AI ($\omega = 0{,}30$)}
+
+Le SOC Master AI se consacre à l'analyse des événements de sécurité dans leur
+contexte opérationnel, au mapping des tactiques MITRE ATT\&CK et à la coordination
+de la réponse à incident.
+
+\begin{description}
+  \item[Expert Agents associés.] Expert 5, Expert 6, Expert 7,
+        Expert 8, Expert 11.
+  \item[Bases RAG privilégiées.] MITRE ATT\&CK, base Sigma Rules, runbooks IR,
+        NIST SP 800-61, CIS Benchmarks.
+  \item[Domaines de compétence.] Triage d'alertes SIEM, mapping TTPs, sélection
+        de runbooks, containment d'incidents, sécurité Kubernetes.
+\end{description}
+
+\subsection{Knowledge Master AI ($\omega = 0{,}25$)}
+
+Le Knowledge Master AI se consacre à l'interrogation des bases de connaissances
+internes et externes, à l'analyse des vulnérabilités publiées et à la mise en
+correspondance avec la documentation technique.
+
+\begin{description}
+  \item[Expert Agents associés.] Expert 9, Expert 10,
+        Expert 15.
+  \item[Bases RAG privilégiées.] NVD/CVE, SLSA, CIS Benchmarks Cloud, documentation
+        interne, bases Qwen2.5.
+  \item[Domaines de compétence.] Analyse de vulnérabilités CVE, sécurité cloud,
+        pipeline DevSecOps, SBOM, sécurité de la chaîne logicielle.
+\end{description}
+
+\subsection{Governance Master AI ($\omega = 0{,}10$)}
+
+Le Governance Master AI se consacre à la dimension réglementaire et organisationnelle
+des incidents de sécurité, garantissant que les décisions techniques respectent les
+obligations légales et les politiques internes.
+
+\begin{description}
+  \item[Expert Agents associés.] Expert 12, Expert 13, Expert 14.
+  \item[Bases RAG privilégiées.] RGPD, ISO 27001, politiques internes, référentiels
+        d'audit de sécurité.
+  \item[Domaines de compétence.] Conformité réglementaire, audit de sécurité,
+        gestion des risques juridiques, notification des autorités.
+\end{description}
+
+\subsection{Catalogue complet des Expert Agents par Master}
+
+Chaque Master AI pilote un sous-ensemble d'Expert Agents dont les compétences
+spécifiques et les bases RAG associées sont récapitulées au
+Tableau~\ref{tab:experts_by_master}.
+
+\begin{table}[h!]
+\centering
+\caption{Répartition des Expert Agents par Master AI}
+\label{tab:experts_by_master}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{p{3.25cm} p{2.5cm} p{4.0cm} p{2.5cm}}
+\toprule
+\textbf{Master AI} & \textbf{Expert Agent} & \textbf{Compétences principales}
+  & \textbf{Bases RAG} \\
+\midrule
+\multirow{4}{*}{Threat Master AI}
+  & Expert 1         & Sémantique, SMTP, SPF/DKIM    & Sigma, CTI      \\
+  & Expert 2           & Enrichissement multi-sources  & VT, Shodan      \\
+  & Expert 3       & Familles, comportement        & Malware Bazaar  \\
+  & Expert 4  & Corrélation, acteurs          & MISP, OTX       \\
+\midrule
+\multirow{4}{*}{SOC Master AI}
+  & Expert 5   & Triage, corrélation SIEM      & Runbooks, SIEM  \\
+  & Expert 6         & Règles de détection           & Sigma Rules     \\
+  & Expert 7         & Tactiques, techniques ATT\&CK & MITRE ATT\&CK   \\
+  & Expert 8            & Containment, runbooks IR      & NIST, runbooks  \\
+\midrule
+\multirow{3}{*}{Knowledge Master AI}
+  & Expert 9     & SBOM, pipeline, code          & NVD/CVE, SLSA   \\
+  & Expert 10         & AWS/Azure/GCP, IAM            & CIS Cloud       \\
+  & Expert 11    & RBAC, pods, network           & CIS K8s, Falco  \\
+\midrule
+\multirow{3}{*}{Governance Master AI}
+  & Expert 12    & RGPD, obligations légales     & RGPD, ISO 27001 \\
+  & Expert 13         & Traçabilité, journalisation   & ISO 27001       \\
+  & Expert 14        & Politiques internes           & Internes        \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La répartition observée --- quatre Expert Agents pour le Threat Master AI, quatre pour
+le SOC Master AI, trois pour chacun des deux Masters restants --- reflète l'ampleur
+respective des domaines couverts plutôt qu'une contrainte architecturale arbitraire :
+la détection de menaces et le triage opérationnel requièrent, de par la diversité des
+vecteurs d'attaque à considérer, une granularité experte plus fine que l'analyse de
+conformité, dont le périmètre demeure circonscrit à un corpus réglementaire plus
+stable. Cette hétérogénéité du nombre d'agents par Master ne préjuge en rien de
+l'importance relative de chaque Master dans la décision finale, celle-ci demeurant
+gouvernée par les poids $\omega_i$ définis en introduction de la présente section.
+
+\section{Inter-Master Discussion Engine}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+L'Inter-Master Discussion Engine~$\mathcal{B}$ constitue le composant le plus novateur
+de l'architecture Multi-Master. Il organise les rounds de débat entre les quatre Masters
+après que chacun a produit son analyse indépendante. Ce mécanisme s'inspire du protocole
+de débat inter-LLM formalisé par Du et al.~\cite{du2023multiagent} et de l'auto-raffinement
+par rétroaction verbale de Reflexion~\cite{shinn2023reflexion}.
+
+\subsection{Protocole de débat}
+
+Le débat se déroule en trois phases successives.
+
+\begin{enumerate}
+  \item \textbf{Phase de rapport.} Chaque Master soumet au moteur de discussion
+        son verdict $y_k$, sa confiance $c_k$ et une justification structurée
+        $\mathbf{j}_k$ en langage naturel.
+  \item \textbf{Phase d'argumentation.} Chaque Master reçoit les rapports de ses pairs
+        et peut émettre des arguments contradictoires ou confirmatoires.
+        Il révise ou maintient son verdict après lecture des arguments adverses.
+  \item \textbf{Phase de convergence.} Si le taux de désaccord inter-Masters
+        $\delta_M < \delta_d$, le débat se clôt et les verdicts révisés sont transmis
+        au Weighted Consensus Engine. Dans le cas contraire, le Conflict Resolution
+        Engine est activé.
+\end{enumerate}
+
+\subsection{Formalisation}
+
+Notons $V_k^{(t)} = (y_k^{(t)}, c_k^{(t)}, \mathbf{j}_k^{(t)})$ le verdict du Master
+$M_k$ au tour $t$. La mise à jour inter-Master s'écrit :
+\begin{equation}
+  V_k^{(t+1)} = f\!\left(V_k^{(t)},\;
+    \bigl\{V_l^{(t)}\bigr\}_{l \neq k},\;
+    \mathcal{R}(x, M_k)\right)
+\end{equation}
+où $f$ modélise la révision bayésienne du verdict de $M_k$ en fonction des arguments
+de ses pairs et du contexte documentaire actualisé.
+
+Le taux de désaccord inter-Masters, qui détermine le déclenchement du débat, est
+calculé comme :
+\begin{equation}
+  \delta_M = \frac{\sum_{k < l} \mathbf{1}[y_k \neq y_l]}{\binom{4}{2}}
+\end{equation}
+Le débat est déclenché si $\delta_M > \delta_d$ (par défaut $\delta_d = 0{,}30$).
+
+Ces deux équations formalisent respectivement la dynamique interne d'un round de
+débat et son critère de déclenchement. La fonction $f$ n'implémente pas une simple
+moyenne des verdicts en présence, mais une révision bayésienne authentique : le
+Master $M_k$ actualise son propre verdict en tenant compte à la fois des arguments
+soumis par ses pairs et d'un contexte documentaire potentiellement réévalué, ce qui
+autorise un Master à revenir sur une conclusion initiale à la lumière d'éléments
+qu'il n'avait pas mobilisés lors de sa première analyse. Le dénominateur
+$\binom{4}{2} = 6$ de la seconde équation correspond au nombre de paires distinctes
+que forment quatre Masters, de sorte que $\delta_M$ s'interprète directement comme
+la proportion de paires en désaccord parmi l'ensemble des confrontations possibles.
+
+
+\section{Conflict Resolution Engine}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+Le Conflict Resolution Engine~$\mathcal{D}$ opère à deux niveaux distincts dans
+l'architecture Multi-Master. Au \textbf{niveau intra-Master}, il résout les désaccords
+entre les Expert Agents d'un même Master. Au \textbf{niveau inter-Master}, il arbitre
+les conflits persistants entre Masters à l'issue des rounds de débat.
+
+\subsection{Mécanisme de résolution à deux niveaux}
+
+Le Conflict Resolution Engine articule sa démarche autour de deux niveaux de résolution
+distincts, correspondant respectivement aux désaccords survenant au sein d'un même
+Master et à ceux persistant entre Masters à l'issue du débat. Ces deux niveaux sont
+exposés successivement ci-après.
+
+\paragraph{Niveau 1 --- Conflit intra-Master.}
+Au niveau intra-Master, lorsque deux Expert Agents relevant d'un même Master aboutissent
+à des verdicts divergents, le moteur procède comme suit afin de consolider un verdict
+unique avant transmission au niveau supérieur.
+\begin{enumerate}
+  \item \textbf{Détection.} Identification des paires d'agents en désaccord au sein
+        du même Master.
+  \item \textbf{Arbitrage local.} Un agent arbitre neutre, choisi parmi les agents
+        non engagés dans le conflit, rend un verdict intermédiaire.
+  \item \textbf{Consolidation.} Le Master consolide le verdict arbitré et l'intègre
+        à son rapport global.
+\end{enumerate}
+
+\paragraph{Niveau 2 --- Conflit inter-Master.}
+Au niveau inter-Master, lorsque le désaccord subsiste entre Masters à l'issue des rounds
+de débat animés par l'Inter-Master Discussion Engine, le Global Coordinator AI prend le
+relais et procède comme suit.
+\begin{enumerate}
+  \item \textbf{Détection.} Le Global Coordinator AI identifie les paires de Masters
+        en désaccord persistant après les rounds de débat.
+  \item \textbf{Isolation.} Les hypothèses concurrentes sont dissociées avec leurs
+        bases de preuves respectives.
+  \item \textbf{Arbitrage élevé.} Le Coordinator demande à chaque Master en conflit
+        de soumettre une justification renforcée. Le Master tiers le plus compétent
+        sur le type de requête est désigné arbitre.
+  \item \textbf{Journalisation.} Chaque conflit inter-Master résolu est consigné
+        dans le Decision Journal avec la mention du niveau de résolution.
+\end{enumerate}
+
+\subsection{Formalisation}
+
+Au niveau inter-Master, posons $\mathcal{C}_{kl} = 1$ lorsque $M_k$ et $M_l$ sont
+en désaccord. Le taux global de désaccord inter-Masters s'écrit :
+\begin{equation}
+  \delta_M = \frac{\sum_{k<l} \mathcal{C}_{kl}}{\binom{4}{2}}
+\end{equation}
+Dès lors que $\delta_M > \delta_d$, le Conflict Resolution Engine produit un verdict
+arbitré $y^*$ assorti d'une justification structurée, consignée dans le Decision Journal.
+
+Cette formalisation reprend, sous une notation binaire équivalente, le taux de
+désaccord déjà introduit pour l'Inter-Master Discussion Engine, ce qui souligne la
+continuité opérationnelle entre les deux composants : le débat et la résolution de
+conflit ne constituent pas deux mécanismes indépendants, mais deux phases successives
+d'un même processus délibératif, la seconde n'étant activée que lorsque la première
+n'est pas parvenue à ramener $\delta_M$ sous le seuil $\delta_d$.
+
+
+
+\section{Weighted Consensus Engine}
+% ---------------------------------------------------------
+
+\subsection{Formalisation}
+
+À l'issue du débat inter-Master et de la résolution éventuelle des conflits, chaque
+Master $M_k$ soumet un verdict final $y_k$ assorti d'une confiance $c_k$. Le Weighted
+Consensus Engine agrège ces contributions selon les poids de compétence $\omega_k$ :
+\begin{equation}
+  \boldsymbol{\omega} = (\omega_{\text{Threat}},\; \omega_{\text{SOC}},\;
+    \omega_{\text{Knowledge}},\; \omega_{\text{Governance}})
+  = (0{,}35,\; 0{,}30,\; 0{,}25,\; 0{,}10)
+\end{equation}
+
+Le verdict retenu est celui qui recueille la masse pondérée la plus importante parmi
+l'ensemble des verdicts proposés :
+\begin{equation}
+  \hat{y} = \arg\max_{y \in \mathcal{Y}}
+    \sum_{k=1}^{4} \omega_k \cdot \mathbf{1}[y_k = y]
+\end{equation}
+
+Le score de consensus pondéré, qui quantifie le degré d'adhésion du comité au verdict
+retenu, est donné par :
+\begin{equation}
+  c^* = \frac{\sum_{k : y_k = \hat{y}} \omega_k \cdot c_k}
+             {\sum_{k=1}^{4} \omega_k}
+\end{equation}
+
+Ces trois équations instituent un mécanisme de vote pondéré directement inspiré du
+théorème de Nitzan et Paroush~\cite{nitzan1982} exposé en état de l'art : plutôt que de
+retenir le verdict majoritaire au sens strict, le système pondère chaque voix par la
+compétence du Master qui l'exprime, telle qu'établie au Tableau~\ref{tab:single_vs_multi}.
+Le score $c^*$ ne se confond pas avec une simple moyenne des confiances individuelles :
+il ne prend en compte que les confiances des Masters ayant voté pour le verdict
+retenu $\hat{y}$, ce qui évite qu'un Master minoritaire et peu compétent sur le type de
+requête considéré ne vienne artificiellement diluer la confiance collective.
+
+\subsection{Ajustement dynamique des poids}
+
+Les poids $\omega_k$ ne sont pas figés. La Learning Feedback Loop les actualise
+périodiquement en fonction des performances historiques de chaque Master sur le type
+de requête $\theta$ :
+\begin{equation}
+  \omega_k^{(\theta)} \leftarrow \omega_k^{(\theta)} + \eta \cdot v \cdot
+    \mathbf{1}[y_k = \hat{y}], \quad
+  \text{avec renormalisation} \; \sum_{k=1}^{4} \omega_k^{(\theta)} = 1
+\end{equation}
+
+Cette règle de mise à jour, de nature incrémentale, traduit un principe d'apprentissage
+par renforcement élémentaire : un Master dont le verdict coïncide systématiquement avec
+le consensus final validé par l'analyste voit son poids croître pour le type de requête
+concerné, tandis qu'un Master dont les verdicts s'écartent régulièrement du consensus
+voit le sien décroître. La renormalisation systématique garantit que la somme des poids
+demeure égale à l'unité, préservant ainsi l'interprétabilité de $\boldsymbol{\omega}$
+comme une distribution de compétence relative.
+
+\subsection{Règles de plancher et bonus d'unanimité}
+
+Le score de consensus $c^*$ ne saurait, à lui seul, refléter fidèlement le degré
+d'accord entre Masters : deux confiances individuelles élevées, obtenues au terme d'un
+désaccord finalement résolu par une faible majorité, ne sauraient être traitées de la
+même manière qu'une unanimité franche. Le Tableau~\ref{tab:consensus_rules} introduit
+à cette fin des règles de plancher et un bonus d'unanimité qui corrigent le score brut
+en fonction du ratio d'accord inter-Masters effectivement observé.
+
+\begin{table}[h!]
+\centering
+\caption{Règles de plancher et bonus d'unanimité du Weighted Consensus Engine}
+\label{tab:consensus_rules}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Ratio d'accord inter-Masters} & \textbf{Plancher de confiance}
+  & \textbf{Bonus / Action} \\
+\midrule
+$= 1{,}00$ (unanimité)      & $\max(c^*, 0{,}85)$ & $+0{,}05$ \\
+$\geq 0{,}75$               & $\max(c^*, 0{,}70)$ & ---        \\
+$\in [0{,}50\,;\,0{,}75)$   & $\max(c^*, 0{,}55)$ & ---        \\
+$< 0{,}50$                  & $\min(c^*, 0{,}50)$ & Escalade humaine \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ce barème traduit une asymétrie délibérée : l'unanimité rehausse le plancher de
+confiance et confère un bonus additionnel, valorisant ainsi la convergence spontanée
+des quatre perspectives expertes, tandis qu'un ratio d'accord inférieur à 0,50
+plafonne au contraire le score, quand bien même les Masters minoritaires afficheraient
+individuellement une confiance élevée. Cette dissymétrie reflète le principe de
+précaution qui gouverne l'ensemble de l'architecture : en cas de désaccord profond du
+comité, mieux vaut sous-estimer la confiance collective et solliciter une escalade
+humaine que risquer une décision autonome insuffisamment étayée.
+
+\subsection{Interprétation des niveaux de confiance}
+
+Le score de consensus $c^*$, une fois corrigé par les règles précédentes, est traduit
+en une action opérationnelle concrète selon la grille d'interprétation présentée au
+Tableau~\ref{tab:confidence}.
+
+\begin{table}[h!]
+\centering
+\caption{Interprétation des niveaux de confiance et actions associées}
+\label{tab:confidence}
+\begin{tabular}{cll}
+\toprule
+\textbf{Score $c^*$} & \textbf{Statut} & \textbf{Action} \\
+\midrule
+$[0{,}90\;;\;1{,}00]$ & Très haute confiance   & Décision autonome, archivage \\
+$[0{,}75\;;\;0{,}90)$ & Haute confiance         & Décision autonome, notification \\
+$[0{,}65\;;\;0{,}75)$ & Confiance modérée       & Décision avec avertissement \\
+$[0{,}00\;;\;0{,}65)$ & Confiance insuffisante  & Escalade humaine obligatoire \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cette échelle à quatre paliers matérialise, de façon opérationnelle, le principe
+d'humain dans la boucle qui gouverne l'ensemble de SecureRAG Hub : seules les
+décisions dont la confiance excède 0,65 sont laissées à l'autonomie du système, les
+paliers intermédiaires imposant une notification ou un avertissement explicite à
+l'analyste, tandis que le palier inférieur déclenche systématiquement une escalade
+humaine obligatoire, indépendamment de la gravité apparente de l'incident considéré.
+
+\section{Risk Scoring Engine}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+Le Risk Scoring Engine~$\mathcal{S}$ établit un score de risque global $\rho \in [0,1]$
+par la combinaison formalisée et transparente de l'ensemble des signaux disponibles.
+Ce score se distingue du score de confiance~$c^*$ : il quantifie la gravité potentielle
+de la menace identifiée, indépendamment du degré de certitude du diagnostic.
+
+\subsection{Formalisation}
+
+Le score de risque global résulte de la combinaison linéaire pondérée de cinq
+composantes hétérogènes, ainsi que le formalise l'équation suivante :
+\begin{equation}
+  \rho = \alpha_1 \rho_{\text{IOC}} + \alpha_2 \rho_{\text{MITRE}}
+       + \alpha_3 \rho_{\text{CTI}} + \alpha_4 c^*
+       + \alpha_5 \rho_{\text{accord}}
+\end{equation}
+avec $\sum_{k=1}^{5} \alpha_k = 1$, et :
+
+\begin{description}
+  \item[$\rho_{\text{IOC}}$] Degré de dangerosité des IOC identifiés
+        (réputation multi-sources normalisée).
+  \item[$\rho_{\text{MITRE}}$] Sévérité des techniques ATT\&CK mises en correspondance.
+  \item[$\rho_{\text{CTI}}$] Pertinence des flux de Threat Intelligence.
+  \item[$c^*$] Score de consensus pondéré inter-Masters.
+  \item[$\rho_{\text{accord}}$] Taux d'accord inter-Masters, pondéré par leur précision.
+\end{description}
+
+L'inclusion du score de consensus $c^*$ parmi les composantes du risque global mérite
+d'être soulignée : elle traduit le choix architectural selon lequel la gravité d'une
+menace ne saurait être évaluée indépendamment de la certitude avec laquelle le comité
+l'a caractérisée. Un IOC hautement dangereux mais identifié avec une faible confiance
+collective ne justifie pas, à ce titre, le même niveau d'alerte qu'un IOC de sévérité
+équivalente établi à l'unanimité. Les coefficients $\alpha_k$, dont la somme est
+contrainte à l'unité, permettent au demeurant d'ajuster empiriquement le poids relatif
+de chaque signal selon le contexte opérationnel du SOC déployé.
+
+\subsection{Niveaux de risque}
+
+Le score $\rho$ ainsi obtenu est traduit en un niveau de risque discret assorti d'un
+délai de traitement recommandé, selon le barème du Tableau~\ref{tab:risk}.
+
+\begin{table}[h!]
+\centering
+\caption{Niveaux de risque et actions associées}
+\label{tab:risk}
+\begin{tabular}{ccll}
+\toprule
+\textbf{Niveau} & \textbf{Score $\rho$} & \textbf{Label} & \textbf{Action} \\
+\midrule
+4 & $[0{,}85\;;\;1{,}00]$ & CRITIQUE & Escalade immédiate + isolation \\
+3 & $[0{,}65\;;\;0{,}85)$ & ÉLEVÉ    & Traitement prioritaire sous 1h \\
+2 & $[0{,}40\;;\;0{,}65)$ & MODÉRÉ   & Traitement sous 4h \\
+1 & $[0{,}00\;;\;0{,}40)$ & FAIBLE   & Archivage et surveillance \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cette gradation à quatre niveaux confère au Risk Scoring Engine une fonction
+directement opérationnelle : chaque niveau se voit associer un délai de traitement
+maximal, de l'escalade immédiate pour les incidents critiques à la simple archivage
+pour les menaces de faible ampleur. Il importe de noter que cette échelle de risque
+demeure conceptuellement distincte de l'échelle de confiance du
+Tableau~\ref{tab:confidence} : un incident peut ainsi se voir attribuer un niveau de
+risque CRITIQUE tout en demeurant assorti d'une confiance insuffisante, configuration
+qui impose alors une escalade humaine à la fois urgente et incertaine quant à sa
+qualification exacte.
+
+\section{Explainability Engine et Decision Journal}
+% ---------------------------------------------------------
+
+\subsection{Explainability Engine}
+
+Pour chaque requête traitée, l'Explainability Engine~$\mathcal{E}$ compose un rapport
+structuré en langage naturel, exposant l'intégralité du raisonnement du comité : les
+motifs du verdict de chaque Master, les arguments échangés lors du débat inter-Master,
+le degré de confiance final et les désaccords survenus.
+
+\subsection{Structure du Decision Journal}
+
+Chaque décision rendue par le comité est consignée dans un Decision Journal dont la
+structure standardisée, récapitulée au Tableau~\ref{tab:journal}, garantit
+l'homogénéité et l'exhaustivité de la traçabilité produite.
+
+\begin{table}[h!]
+\centering
+\caption{Structure standardisée du Decision Journal}
+\label{tab:journal}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{clp{7.5cm}}
+\toprule
+\textbf{Section} & \textbf{Intitulé} & \textbf{Contenu} \\
+\midrule
+1  & Requête initiale           & Artefact soumis, type, langue, horodatage \\
+2  & Plan d'exécution           & Sous-tâches planifiées et Masters assignés \\
+3  & Classification Coordinator & Catégorie et confiance de classification \\
+4  & Masters activés            & Liste avec poids et scores Trust Engine \\
+5  & Analyses individuelles     & Verdict, confiance et preuves de chaque Master \\
+6  & Rounds de débat            & Arguments échangés par tour de délibération \\
+7  & Résolution de conflits     & Niveau (intra/inter), arbitres, verdicts intermédiaires \\
+8  & Consensus final            & Verdict, score de confiance, statut d'escalade \\
+9  & Score de risque            & Décomposition $\rho$ par composante \\
+10 & Preuves documentaires      & Citations RAG (MITRE, CVE, Sigma, CTI) \\
+11 & Recommandations            & Actions priorisées avec délais indicatifs \\
+12 & Métadonnées d'audit        & Durée, version, hash SHA-256 du journal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les douze sections retenues suivent fidèlement le déroulement chronologique du
+pipeline exposé à la Figure~\ref{fig:multimaster_global}, de la requête initiale
+jusqu'aux métadonnées d'audit. Cette structuration séquentielle permet à un analyste
+SOC de reconstituer intégralement le cheminement délibératif ayant conduit à une
+décision donnée, sans avoir à solliciter d'informations complémentaires auprès du
+système : le journal se suffit à lui-même. Le hachage SHA-256 consigné en section~12
+garantit par ailleurs l'intégrité du journal face à toute altération \textit{a
+posteriori}, condition nécessaire à sa valeur probante dans un contexte d'audit de
+conformité.
+
+\section{Learning Feedback Loop}
+% ---------------------------------------------------------
+
+\subsection{Rôle et motivation}
+
+La Learning Feedback Loop~$\mathcal{L}$ referme la boucle d'amélioration continue
+du système. Une fois un verdict validé par un analyste SOC, le retour correspondant
+est consigné puis exploité pour actualiser les poids des Masters, les poids des Expert
+Agents et les métriques de l'AI Trust Engine.
+
+
+\subsection{Mécanisme de mise à jour}
+
+Soit $v \in \{+1, -1\}$ la validation émise par l'analyste. La mise à jour du poids
+du Master $M_k$ pour le type de requête $\theta$ s'écrit :
+\begin{equation}
+  \omega_k^{(\theta)} \leftarrow \omega_k^{(\theta)} + \eta \cdot v \cdot
+    \mathbf{1}[y_k = \hat{y}]
+\end{equation}
+De même, le poids de l'Expert Agent $a_i$ au sein du Master $M_k$ est mis à jour :
+\begin{equation}
+  w_i^{(k,\theta)} \leftarrow w_i^{(k,\theta)} + \eta' \cdot v \cdot
+    \mathbf{1}[y_i = \hat{y}]
+\end{equation}
+À l'issue de chaque mise à jour, les poids font l'objet d'une renormalisation :
+$\sum_k \omega_k^{(\theta)} = 1$ et $\sum_i w_i^{(k,\theta)} = 1$.
+La décision validée est en outre consignée dans le Session Memory~$\mathcal{M}$.
+
+Ces deux règles de mise à jour opèrent à des granularités distinctes mais selon un
+principe identique : le facteur indicateur $\mathbf{1}[y_k = \hat{y}]$ conditionne
+l'ajustement du poids à la conformité du verdict du Master, respectivement de l'agent,
+au consensus final retenu. La validation $v$ de l'analyste module le signe de cet
+ajustement, de sorte qu'une validation positive renforce les poids des contributeurs
+ayant convergé vers le bon verdict, tandis qu'une validation négative --- signalant une
+erreur du comité --- atténue au contraire ces mêmes poids. La double granularité
+Master/agent permet ainsi une adaptation fine : un Master peut voir son poids global
+préservé tout en observant une redistribution interne des poids de ses agents.
+
+\section{Formalisation mathématique globale}
+% ---------------------------------------------------------
+
+\subsection{Modélisation du problème}
+
+Soit $x \in \mathcal{X}$ un artefact de sécurité. Le système SecureRAG Hub calcule le
+quadruplet :
+\begin{equation}
+  F(x) = \bigl(\hat{y},\; c^*,\; \rho,\; \mathcal{J}\bigr)
+\end{equation}
+où $\hat{y} \in \mathcal{Y}$ désigne le verdict final, $c^* \in [0,1]$ le score de
+confiance du consensus inter-Masters, $\rho \in [0,1]$ le score de risque global,
+et $\mathcal{J}$ le Decision Journal.
+
+\subsection{Pipeline complet}
+
+L'ensemble des composants exposés dans le présent chapitre s'articule selon la
+séquence d'opérations suivante, qui synthétise le cheminement complet d'une requête
+depuis sa réception jusqu'à la production du Decision Journal :
+\begin{align}
+  \Pi &= \mathcal{P}(x, \theta_c, \mathcal{M})
+    && \text{(planification par le Task Planning Engine)} \\
+  \mathcal{M}(x) &= \text{récupération mémoire}
+    && \text{(session memory)} \\
+  \mathcal{S}_M &= \{M_k : \text{trust}(M_k) \geq \delta_t\}
+    && \text{(sélection Trust Engine)} \\
+  V_k^{(0)} &= M_k(x, \mathcal{R}(x, M_k))
+    \quad \forall M_k \in \mathcal{S}_M
+    && \text{(analyse parallèle)} \\
+  V_k^{(T)} &= \mathcal{B}(V_1^{(0)}, \ldots, V_4^{(0)})
+    && \text{(débat inter-Master)} \\
+  y^* &= \mathcal{D}(V_1^{(T)}, \ldots, V_4^{(T)})
+    \text{ si } \delta_M > \delta_d
+    && \text{(résolution conflits)} \\
+  (\hat{y}, c^*) &= \mathcal{C}(V_1^{(T)}, \ldots, V_4^{(T)}, \boldsymbol{\omega}^{(\theta)})
+    && \text{(consensus pondéré)} \\
+  \rho &= \mathcal{S}(\hat{y}, c^*, \mathbf{p}_1, \ldots, \mathbf{p}_4)
+    && \text{(risk scoring)} \\
+  \mathcal{J} &= \mathcal{E}(\hat{y}, c^*, \rho, V_1^{(T)}, \ldots, V_4^{(T)})
+    && \text{(journal)}
+\end{align}
+
+Ce pipeline en neuf étapes récapitule, sous une forme algébrique unifiée, l'ensemble
+des mécanismes détaillés séparément dans les sections précédentes. Il convient
+d'observer que la sixième étape --- la résolution de conflits par $\mathcal{D}$ ---
+demeure conditionnelle : elle ne s'exécute que lorsque le taux de désaccord $\delta_M$
+excède le seuil $\delta_d$, de sorte que le pipeline nominal, dans le cas majoritaire
+d'une convergence spontanée des Masters, s'exécute en huit étapes effectives seulement.
+Cette formalisation globale a pour vocation de démontrer que chacun des quatorze
+composants de l'architecture, aussi spécialisé soit-il, s'inscrit dans une chaîne de
+transformations mathématiquement close, de la requête initiale $x$ jusqu'au
+quadruplet final $F(x) = (\hat{y}, c^*, \rho, \mathcal{J})$ introduit en
+section~1.16.1.
+
+\section{Évaluation et résultats}
+% ---------------------------------------------------------
+
+\subsection{Protocole d'évaluation}
+
+L'évaluation du système a porté sur quatre scénarios représentatifs des cas d'usage
+rencontrés en SOC : détection de phishing, vérification d'IOC, analyse de vulnérabilité
+CVE et investigation d'alerte SIEM. Pour chacun d'eux, les résultats du système complet
+Multi-Master ont été confrontés à ceux du meilleur agent considéré individuellement et à
+ceux de l'architecture Single Master précédente.
+
+
+\subsubsection{Environnement expérimental}
+
+La campagne de validation a été conduite dans l'environnement matériel et logiciel
+décrit au Tableau~\ref{tab:env_eval}.
+
+\begin{table}[h!]
+\centering
+\caption{Environnement de la campagne de validation}
+\label{tab:env_eval}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ll}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} \\
+\midrule
+GPU                & NVIDIA L4 24 Go \\
+RAM système        & 64 Go DDR5 \\
+Modèles déployés   & CySecBERT, PhishSense, GPT-3.5-turbo (via API), Qwen2.5 \\
+Jeux de données    & CIC-IDS-2018, PhishTank, NVD \\
+Nombre de tests    & 1\,000 (batch) + 50 (adversariaux) \\
+Métriques          & F1, Précision, Rappel, ECE, Latence \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le choix d'un GPU unique de classe L4, plutôt que d'une infrastructure multi-GPU plus
+onéreuse, reflète une contrainte de reproductibilité délibérée : les résultats
+rapportés dans la présente section demeurent ainsi atteignables sur une configuration
+matérielle raisonnablement accessible à un SOC de dimension intermédiaire. Les jeux de
+données retenus --- CIC-IDS-2018~\cite{sharafaldin2018}, PhishTank et NVD --- couvrent
+respectivement les scénarios d'intrusion réseau, de phishing et de vulnérabilités
+publiées, assurant ainsi une évaluation représentative des quatre scénarios annoncés
+au protocole d'évaluation.
+
+\subsection{Résultats de performance}
+
+Les résultats obtenus sur les quatre scénarios d'évaluation sont consignés au
+Tableau~\ref{tab:eval_global}, qui rapporte le F1-score de l'architecture Multi-Master,
+celui de l'architecture Single Master antérieure, ainsi que celui du meilleur agent
+pris isolément.
+
+\begin{table}[H]
+\centering
+\caption{Résultats d'évaluation comparés --- Multi-Master vs Single Master vs meilleur agent seul}
+\label{tab:eval_global}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Scénario} & \textbf{F1 (Multi-M.)} & \textbf{F1 (Single M.)}
+  & \textbf{F1 (mono)} & \textbf{Gain total} & \textbf{ECE (Multi-M.)} \\
+\midrule
+Détection phishing & 0{,}947 & 0{,}929 & 0{,}891 & +5{,}6 pts & 0{,}031 \\
+Vérification IOC   & 0{,}929 & 0{,}911 & 0{,}876 & +5{,}3 pts & 0{,}038 \\
+Analyse CVE        & 0{,}901 & 0{,}884 & 0{,}853 & +4{,}8 pts & 0{,}042 \\
+Alerte SIEM        & 0{,}919 & 0{,}902 & 0{,}874 & +4{,}5 pts & 0{,}035 \\
+\midrule
+\textbf{Moyenne}   & \textbf{0{,}924} & \textbf{0{,}907}
+  & \textbf{0{,}874} & \textbf{+5{,}0 pts} & \textbf{0{,}037} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le Tableau~\ref{tab:eval_global} révèle une progression consistante de l'architecture
+Multi-Master sur l'ensemble des quatre scénarios, le gain le plus marqué étant observé
+pour la détection de phishing (+5,6 points), scénario dans lequel la spécialisation du
+Threat Master AI et du SOC Master AI --- illustrée précédemment au cas d'usage de la
+section~1.17.5 --- trouve à s'exprimer pleinement. Le gain le plus modeste, relevé sur
+l'analyse CVE (+4,8 points), s'explique par la nature intrinsèquement plus déterministe
+de ce scénario, où la correspondance à une base de vulnérabilités publiées laisse moins
+de place à la valeur ajoutée d'un débat inter-Master. L'ECE demeure, sur l'ensemble des
+scénarios, contenu sous la barre des 0,04, ce qui confirme la stabilité de la
+calibration du système indépendamment du type de menace traitée.
+
+\subsection{Comparaison avec les architectures de référence}
+
+Afin d'évaluer la contribution propre de l'architecture Multi-Master, les résultats
+obtenus ont été confrontés à ceux de quatre systèmes de référence : un modèle
+CySecBERT isolé~\cite{bayer2022cysecbert}, un pipeline RAG centralisé reposant sur un
+unique LLM~\cite{lewis2020rag}, une orchestration multi-agents de type
+AutoGen~\cite{wu2023autogen}, et la version antérieure de SecureRAG Hub fondée sur un
+Master unique. Le Tableau~\ref{tab:comparison} rapporte, pour chacune de ces
+architectures, le F1 moyen, l'erreur de calibration (ECE) ainsi que les propriétés
+qualitatives d'explicabilité, de débat et d'apprentissage continu.
+
+\begin{table}[h!]
+\centering
+\caption{Comparaison de SecureRAG Hub (Multi-Master) avec les architectures de référence}
+\label{tab:comparison}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Architecture} & \textbf{F1 moy.} & \textbf{ECE}
+  & \textbf{Explicabilité} & \textbf{Débat} & \textbf{Apprentissage} \\
+\midrule
+CySecBERT (seul)~\cite{bayer2022cysecbert}             & 0{,}874 & 0{,}087 & Non      & Non  & Non \\
+RAG centralisé (1 LLM)~\cite{lewis2020rag}              & 0{,}891 & 0{,}071 & Partielle & Non & Non \\
+AutoGen multi-agents~\cite{wu2023autogen}                & 0{,}908 & 0{,}058 & Partielle & Non & Non \\
+SecureRAG Hub (Single Master)                            & 0{,}907 & 0{,}048 & Complète & Non & Oui \\
+\textbf{SecureRAG Hub (Multi-Master)} & \textbf{0{,}924} & \textbf{0{,}037}
+  & \textbf{Complète} & \textbf{Oui} & \textbf{Oui} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le Tableau~\ref{tab:comparison} appelle trois observations. Premièrement, le modèle
+CySecBERT considéré isolément~\cite{bayer2022cysecbert}, en dépit de sa spécialisation
+sur des corpus de cybersécurité, demeure pénalisé par l'absence de tout mécanisme
+d'auto-vérification, ce qui se traduit par l'ECE le plus élevé de la comparaison.
+Deuxièmement, l'architecture AutoGen~\cite{wu2023autogen}, bien que multi-agents,
+n'implémente ni débat formalisé ni boucle d'apprentissage, ce qui la maintient en retrait
+des deux versions de SecureRAG Hub sur le plan de la calibration. Troisièmement, l'écart
+entre les deux versions de SecureRAG Hub --- Single Master et Multi-Master --- isole la
+contribution propre du débat inter-Master et de la spécialisation des orchestrateurs,
+dans la mesure où l'ensemble des autres composants (Task Planning Engine, Session
+Memory, Learning Feedback Loop) demeurent inchangés entre les deux versions.
+
+\subsection{Analyse des résultats}
+
+Le gain moyen de cinq points de F1 au regard du meilleur modèle individuel se concentre
+sur deux catégories de cas. D'une part, les \textbf{cas ambigus}, dans lesquels un
+Master isolé émet un verdict erroné assorti d'une confiance élevée, que la majorité
+pondérée du comité vient toutefois corriger. D'autre part, les \textbf{cas adversariaux},
+où des entrées conçues pour abuser un modèle particulier ne parviennent pas à tromper
+simultanément l'ensemble des Masters du comité.
+
+L'architecture Multi-Master améliore également le F1 de 1,7 point par rapport à
+l'architecture Single Master précédente, démontrant la valeur ajoutée du débat
+inter-Master et de la spécialisation des orchestrateurs.
+
+La diminution de l'erreur de calibration (ECE de 0,037 contre 0,087 pour le meilleur
+modèle isolé) confirme que le mécanisme de consensus pondéré inter-Masters rehausse
+non seulement la précision, mais également la fidélité des scores de confiance à l'égard
+des performances effectives.
+
+\subsection{Cas d'utilisation illustratifs}
+
+\subsubsection{Analyse d'un email de phishing ciblé}
+
+Un collaborateur du service comptabilité transmet à l'équipe SOC un courriel se réclamant
+de Microsoft et sollicitant la validation d'informations de sécurité.
+
+Le Task Planning Engine décompose la requête en huit sous-tâches. Le Global Coordinator
+AI active le Threat Master AI (principal) et le SOC Master AI (secondaire). Le Threat Master AI
+active l'Expert 1, le Expert 4 et l'Expert 2~; le SOC Master AI active le
+Expert 7 et le Expert 6. Les deux Masters analysent en parallèle et convergent
+vers la même classe. Le taux de désaccord inter-Masters étant nul, aucun round de débat
+ne s'impose. Le Risk Scoring Engine établit $\rho = 0{,}88$ (niveau CRITIQUE).
+
+\begin{tcolorbox}[colback=red!4, colframe=red!50,
+    title={\small\bfseries\sffamily Verdict --- Email de phishing ciblé}]
+\footnotesize
+\texttt{Verdict    : PHISHING\_SPEARPHISHING}\\
+\texttt{Confiance  : 0.92 --- Haute confiance}\\
+\texttt{Risque     : 0.88 --- CRITIQUE}\\
+\texttt{Masters    : Threat(0.95) SOC(0.89) --- Accord unanime}\\
+\texttt{Statut     : DÉCISION AUTONOME}\\
+\texttt{Durée      : 2.8 secondes}\\[4pt]
+\textbf{Recommandations :}\\
+1. IMMÉDIAT --- Quarantaine email + blocage domaine expéditeur\\
+2. IMMÉDIAT --- Notification de l'utilisateur ciblé\\
+3. DANS 1H\phantom{xx} --- Recherche rétroactive 30 jours (patterns similaires)
+\end{tcolorbox}
+
+\subsubsection{Désaccord inter-Master et escalade humaine}
+
+Une alerte SIEM signale un accès inhabituel à un serveur de fichiers. Le Threat Master AI
+(confiance : 0,71) penche pour une exfiltration de données, tandis que le SOC Master AI
+(confiance : 0,68) privilégie l'hypothèse d'un rançongiciel en préparation. Le Governance
+Master soulève par ailleurs des interrogations relatives aux obligations de notification.
+Le taux de désaccord inter-Masters atteint $\delta_M = 0{,}67$, déclenchant le Conflict
+Resolution Engine au niveau inter-Master. À l'issue de l'arbitrage rendu par le
+Knowledge Master AI (agent neutre), la confiance finale ne s'élève qu'à 0,58, soit en deçà
+du seuil requis. Le Global Coordinator qualifie en conséquence la décision
+d'\texttt{INCERTAINE} et déclenche l'escalade humaine, en remettant à l'analyste le détail
+des hypothèses concurrentes, les arguments de chaque Master et les pistes d'investigation
+propres à les départager.
+
+% ---------------------------------------------------------
+\section{Points forts et limites}
+% ---------------------------------------------------------
+
+\subsection{Points forts}
+L'évaluation conduite met en évidence sept apports principaux de l'architecture
+Multi-Master, détaillés ci-après.
+
+\begin{enumerate}
+  \item \textbf{Hiérarchie à trois niveaux.} La spécialisation des Masters permet
+        d'aborder chaque incident sous quatre angles complémentaires simultanément.
+  \item \textbf{Débat inter-Master.} L'Inter-Master Discussion Engine réduit les faux
+        positifs issus d'un raisonnement monolithique et améliore le F1 de 1,7 point
+        par rapport à l'architecture Single Master.
+  \item \textbf{Planification explicite.} Le Task Planning Engine réduit de 22\,\%
+        les appels d'agents redondants comparativement à une activation non planifiée.
+  \item \textbf{Mémoire de session.} 31\,\% des IOC analysés avaient déjà été
+        rencontrés ; leur réutilisation abaisse la latence moyenne de 1,4 seconde.
+  \item \textbf{Confiance calibrée.} L'ECE de 0,037 constitue le meilleur résultat
+        relevé parmi l'ensemble des architectures comparées.
+  \item \textbf{Robustesse adversariale.} Un taux de réussite de 100\,\% sur les
+        50 entrées adversariales, contre 74\,\% pour le meilleur agent isolé.
+  \item \textbf{Apprentissage continu.} La Learning Feedback Loop accroît le F1
+        de 1,2 point sur les trente derniers jours de la campagne étendue.
+\end{enumerate}
+
+\subsection{Limitations résiduelles}
+Ces résultats favorables ne sauraient toutefois occulter quatre limitations
+substantielles, que les développements futurs devront s'attacher à résorber.
+
+\begin{enumerate}
+  \item La latence totale des requêtes nécessitant un round de débat inter-Master
+        atteint une médiane de 7,4 secondes, excédant l'objectif fixé à 5 secondes.
+  \item La résistance à un Master adversarial interne --- c'est-à-dire à un membre
+        du comité lui-même compromis --- n'a pas fait l'objet d'une évaluation
+        expérimentale dans la présente version.
+  \item Les poids initiaux $\boldsymbol{\omega}$ du Weighted Consensus Engine ont été
+        fixés de manière experte ; une approche apprise à partir des données serait
+        préférable.
+  \item La gouvernance du Governance Master AI (poids $\omega = 0{,}10$) pourrait se
+        révéler insuffisante dans des contextes à forte contrainte réglementaire.
+\end{enumerate}

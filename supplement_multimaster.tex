@@ -1,0 +1,367 @@
+% =====================================================================
+%  SUPPLÉMENT — Renforcement de la partie « Architecture Multi-Master AI »
+%  À insérer dans le chapitre « Architecture multi-agents pour la
+%  cybersécurité intelligente » de SecureRAG Hub.
+%
+%  PRÉAMBULE REQUIS (à ajouter dans config.sty s'ils n'y sont pas déjà) :
+%     \usepackage{algorithm}
+%     \usepackage{algpseudocodex}   % ou algpseudocode
+%     \usepackage{amsmath,amssymb}
+%     \usepackage{booktabs}
+%     \usepackage{tikz}
+%     \usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}
+%
+%  Réutilise les notations déjà définies dans le mémoire :
+%     O (Master), m_i (experts), w_i^{(theta)}, c_i, c*, rho, delta, delta_d,
+%     delta_t, trust(m_i), R(x,m_i), D (conflict), C (consensus).
+% =====================================================================
+
+
+% =====================================================================
+\section{Justification théorique de l'orchestration hiérarchique}
+\label{sec:justif_hierarchie}
+% =====================================================================
+
+\subsection{Position du problème}
+
+L'objection scientifique centrale à laquelle cette section répond est la
+suivante : \emph{pourquoi substituer à un orchestrateur unique un conseil
+pondéré d'experts coordonné par un Master AI~?} Trois arguments — un argument
+de fiabilité statistique, un argument de calibration et un argument de
+complexité — fondent ce choix.
+
+\subsection{Argument de fiabilité : du théorème de Condorcet à la pondération
+optimale}
+
+Considérons une décision dichotomique $y \in \{0,1\}$ et $n$ experts
+indépendants $m_1,\dots,m_n$ de compétences respectives
+$p_i = \Pr[\,y_i = y\,] > \tfrac{1}{2}$. Le théorème du jury de
+Condorcet~\cite{condorcet1785} établit que la probabilité de décision correcte
+d'un vote majoritaire croît avec $n$ et tend vers $1$. Lorsque les compétences
+diffèrent, la règle majoritaire \emph{simple} n'est plus optimale~; Nitzan et
+Paroush~\cite{nitzan1982} démontrent que la règle de décision qui maximise la
+probabilité de verdict correct est la \emph{majorité pondérée} dont les poids
+vérifient
+\begin{equation}
+  w_i^\star \;\propto\; \log\!\frac{p_i}{1 - p_i}.
+  \label{eq:nitzan}
+\end{equation}
+Ce résultat fournit la justification formelle du Consensus Engine pondéré~:
+les poids $w_i^{(\theta)}$ appris par la Learning Feedback Loop approximent,
+par type de requête $\theta$, l'optimum~\eqref{eq:nitzan}. Il en découle, sous
+les hypothèses ci-dessus, que la décision du conseil pondéré domine
+\emph{stochastiquement} celle de son meilleur membre pris isolément~:
+\begin{equation}
+  \Pr\!\big[\hat{y} = y\big] \;\geq\; \max_i \Pr\!\big[y_i = y\big].
+  \label{eq:domination}
+\end{equation}
+L'inégalité~\eqref{eq:domination} constitue l'énoncé théorique que l'étude
+d'ablation de la section~\ref{sec:ablation} vient corroborer empiriquement.
+
+\subsection{Argument de calibration}
+
+Un modèle isolé tend à la \emph{surconfiance}~\cite{guo2017calibration}~: ses
+scores de confiance n'attestent pas de sa fiabilité effective. L'agrégation
+pondérée de verdicts partiellement décorrélés réduit la variance de l'estimateur
+de confiance et, partant, l'erreur de calibration attendue (ECE). La
+section~\ref{sec:ablation} mesure cet effet en isolant la contribution propre du
+mécanisme de consensus.
+
+\subsection{Argument de complexité}
+
+Une architecture plate activant systématiquement les $N$ modèles disponibles
+supporte un coût $\mathcal{O}(N)$ par requête. La table de routage
+(Tableau~\ref{tab:routing}) restreint l'activation au sous-ensemble pertinent
+$\mathcal{S}_A$ de cardinal $k \ll N$, ramenant le coût attendu à
+$\mathcal{O}(k)$ tout en préservant la couverture experte requise par le type
+de requête. La hiérarchie n'est donc pas un simple artifice d'ingénierie~: elle
+réalise un compromis explicite entre fiabilité (\S\,\ref{sec:justif_hierarchie})
+et coût d'inférence.
+
+
+% =====================================================================
+\section{Algorithmes du noyau décisionnel}
+\label{sec:algos}
+% =====================================================================
+
+Les équations des sections précédentes décrivent \emph{ce que} calcule le
+système~; les algorithmes ci-après en précisent le \emph{comment}
+procédural. Trois procédures structurent le noyau~: le routage dynamique
+(Algorithme~\ref{algo:routing}), le protocole de délibération
+(Algorithme~\ref{algo:delib}) et la fusion pondérée des preuves
+(Algorithme~\ref{algo:consensus}).
+
+% --------------------------- Algorithme 1 ----------------------------
+\begin{algorithm}[htbp]
+\caption{Routage dynamique et sélection des experts}
+\label{algo:routing}
+\begin{algorithmic}[1]
+\Require artefact $x$, type classifié $\theta_c$, table de routage $T$,
+         seuil de confiance $\delta_t$, état Trust Engine $\mathcal{T}$
+\Ensure  ensemble d'experts activés $\mathcal{S}_A$
+\State $E_{\text{obl}} \gets T[\theta_c].\text{obligatoires}$
+\State $E_{\text{opt}} \gets T[\theta_c].\text{optionnels}$
+\State $\mathcal{S}_A \gets \varnothing$
+\ForAll{$m_i \in E_{\text{obl}} \cup E_{\text{opt}}$}
+    \If{$a_i = 1 \;\wedge\; \mathrm{trust}(m_i) \geq \delta_t$}
+        \Comment{filtrage santé/fiabilité}
+        \State $\mathcal{S}_A \gets \mathcal{S}_A \cup \{m_i\}$
+    \EndIf
+\EndFor
+\If{$\theta_c = \texttt{phishing\_analysis} \;\wedge\; |\mathcal{S}_A| < 3$}
+    \State $m_{\text{arb}} \gets \arg\max_{m \notin \mathcal{S}_A} \mathrm{trust}(m)$
+    \Comment{mécanisme anti-blocage}
+    \State $\mathcal{S}_A \gets \mathcal{S}_A \cup \{m_{\text{arb}}\}$
+\EndIf
+\If{$\mathcal{S}_A = \varnothing$}
+    \State \Return \textsc{Escalade}(\texttt{NO\_EXPERT\_AVAILABLE})
+\EndIf
+\State \Return $\mathcal{S}_A$
+\end{algorithmic}
+\end{algorithm}
+
+% --------------------------- Algorithme 2 ----------------------------
+\begin{algorithm}[htbp]
+\caption{Protocole de délibération et résolution de conflits}
+\label{algo:delib}
+\begin{algorithmic}[1]
+\Require experts $\mathcal{S}_A$, requête $x$, seuil de désaccord $\delta_d$,
+         budget de tours $r_{\max}$
+\Ensure  analyses $\{A_i\}$, verdict arbitré éventuel $y^\star$
+\ForAll{$m_i \in \mathcal{S}_A$ \textbf{en parallèle}}
+    \State $A_i \gets m_i\big(x,\, \mathcal{R}(x, m_i)\big)$
+           \Comment{$A_i = (y_i, c_i, \mathbf{p}_i)$, analyse + RAG}
+\EndFor
+\State $\delta \gets \dfrac{\sum_{i<j} \mathbf{1}[y_i \neq y_j]}{\binom{|\mathcal{S}_A|}{2}}$
+       \Comment{taux de désaccord}
+\State $r \gets 0$
+\While{$\delta > \delta_d \;\wedge\; r < r_{\max}$}
+    \Comment{tour de débat}
+    \State $\sigma \gets \textsc{SynthèsePairs}(\{A_j\})$
+    \ForAll{$m_i \in \mathcal{S}_A$ \textbf{en parallèle}}
+        \State $A_i \gets m_i\big(x,\, \mathcal{R}(x,m_i),\, \sigma\big)$
+               \Comment{reconsidération à la lumière des pairs}
+    \EndFor
+    \State recalculer $\delta$~;\quad $r \gets r + 1$
+\EndWhile
+\State $y^\star \gets \varnothing$
+\If{$\delta > \delta_d$}
+    \Comment{désaccord persistant $\Rightarrow$ arbitrage}
+    \State $m_{\text{neutre}} \gets$ agent étranger aux paires en conflit
+    \State $y^\star \gets \mathcal{D}\big(\{A_i\},\, m_{\text{neutre}}\big)$
+    \State \textsc{Journaliser}(conflit, hypothèses, arbitre, $y^\star$)
+\EndIf
+\State \Return $\{A_i\},\, y^\star$
+\end{algorithmic}
+\end{algorithm}
+
+% --------------------------- Algorithme 3 ----------------------------
+\begin{algorithm}[htbp]
+\caption{Fusion pondérée des preuves et décision finale}
+\label{algo:consensus}
+\begin{algorithmic}[1]
+\Require analyses $\{A_i\}$, poids $\mathbf{w}^{(\theta)}$, seuils de confiance
+\Ensure  verdict $\hat{y}$, confiance $c^\star$, faisceau de preuves $P$,
+         statut d'escalade
+\State $\hat{y} \gets \arg\max_{y \in \mathcal{Y}}
+        \sum_{i} w_i^{(\theta)} \, \mathbf{1}[y_i = y]$
+       \Comment{majorité pondérée, cf. \eqref{eq:nitzan}}
+\State $c^\star \gets \dfrac{\sum_{i:\, y_i = \hat{y}} w_i^{(\theta)} c_i}
+                            {\sum_{i} w_i^{(\theta)}}$
+\State $\alpha \gets \dfrac{|\{i : y_i = \hat{y}\}|}{|\mathcal{S}_A|}$
+       \Comment{ratio d'accord}
+\If{$\alpha = 1$} \Comment{unanimité}
+    \State $c^\star \gets \max(c^\star,\, 0{,}85) + 0{,}05$
+\ElsIf{$\alpha \geq 0{,}75$}
+    \State $c^\star \gets \max(c^\star,\, 0{,}70)$
+\ElsIf{$\alpha \geq 0{,}50$}
+    \State $c^\star \gets \max(c^\star,\, 0{,}55)$
+\Else
+    \State $c^\star \gets \min(c^\star,\, 0{,}50)$~;\quad statut $\gets$ \textsc{Escalade}
+\EndIf
+\State $P \gets \bigcup_{i:\, y_i = \hat{y}} \mathbf{p}_i$
+       \Comment{fusion des preuves concordantes}
+\State \textbf{si} $c^\star < 0{,}65$ \textbf{alors} statut $\gets$ \textsc{Escalade humaine}
+\State \Return $\hat{y},\, c^\star,\, P,\, \text{statut}$
+\end{algorithmic}
+\end{algorithm}
+
+
+% =====================================================================
+\section{Modélisation UML}
+\label{sec:uml}
+% =====================================================================
+
+\subsection{Diagramme de séquence du cycle décisionnel}
+
+La Figure~\ref{fig:uml_seq} restitue, sous forme de diagramme de séquence UML,
+les interactions temporelles entre le Master AI et les composants au cours du
+traitement d'une requête.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  lifeline/.style={draw, fill=blue!5, minimum width=2.1cm, minimum height=0.7cm},
+  msg/.style={-{Stealth[length=2.2mm]}, thick},
+  ret/.style={-{Stealth[length=2.2mm]}, thick, dashed}
+]
+% --- Acteurs / objets (noms internes sans espace) ---
+\foreach \x/\id/\name in {0/Act/Analyste, 2.7/Mast/{Master AI},
+      5.4/Trust/{Trust Engine}, 8.1/Exp/Experts,
+      10.8/Rag/{RAG Engine}, 13.5/Cons/Consensus, 16.2/Jour/Journal} {
+  \node[lifeline] (\id) at (\x,0) {\name};
+  \draw[dashed] (\id.south) -- ++(0,-9.4);
+}
+% --- Messages ---
+\draw[msg] (Act|-0,-0.6)  -- node[above]{soumet $x$}              (Mast|-0,-0.6);
+\draw[msg] (Mast|-0,-1.3) -- node[above]{santé des modèles}      (Trust|-0,-1.3);
+\draw[ret] (Trust|-0,-1.9)-- node[above]{$\mathrm{trust}(m_i)$}  (Mast|-0,-1.9);
+\draw[msg] (Mast|-0,-2.6) -- node[above]{récupère contexte}      (Rag|-0,-2.6);
+\draw[ret] (Rag|-0,-3.2)  -- node[above]{$\mathcal{R}(x,m_i)$}   (Mast|-0,-3.2);
+\draw[msg] (Mast|-0,-3.9) -- node[above]{missions (parallèle)}   (Exp|-0,-3.9);
+\draw[ret] (Exp|-0,-4.6)  -- node[above]{$A_i=(y_i,c_i,\mathbf{p}_i)$} (Mast|-0,-4.6);
+% boucle débat (cadre)
+\node[draw, fill=orange!8, minimum width=13.8cm, minimum height=1.2cm,
+      anchor=north west] at (1.7,-5.0) {};
+\node[anchor=north west, font=\footnotesize\bfseries] at (1.75,-5.0)
+      {loop [$\delta>\delta_d$]};
+\draw[msg] (Mast|-0,-5.8) -- node[above]{synthèse pairs}         (Exp|-0,-5.8);
+\draw[msg] (Mast|-0,-6.7) -- node[above]{$\{A_i\},\,\mathbf{w}^{(\theta)}$} (Cons|-0,-6.7);
+\draw[ret] (Cons|-0,-7.3) -- node[above]{$\hat{y},\,c^\star,\,\rho$} (Mast|-0,-7.3);
+\draw[msg] (Mast|-0,-8.0) -- node[above]{consigne décision}      (Jour|-0,-8.0);
+\draw[ret] (Mast|-0,-8.7) -- node[above]{rapport explicable $\mathcal{J}$} (Act|-0,-8.7);
+\end{tikzpicture}}
+\caption{Diagramme de séquence UML du cycle décisionnel de SecureRAG Hub.}
+\label{fig:uml_seq}
+\end{figure}
+
+\subsection{Diagramme d'activité}
+
+La Figure~\ref{fig:uml_act} formalise le flot de contrôle, depuis la réception
+de l'artefact jusqu'à la production du Decision Journal, en explicitant les
+points de décision (désaccord, seuil de confiance).
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.6\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.85cm and 1.4cm, font=\small,
+  act/.style={draw, rounded corners=3pt, fill=teal!8, align=center,
+              minimum width=4.6cm, minimum height=0.8cm},
+  dec/.style={draw, diamond, aspect=2, fill=orange!10, align=center,
+              inner sep=1pt, minimum width=3cm},
+  start/.style={circle, fill=black, minimum size=4mm},
+  stop/.style={circle, draw, fill=black, minimum size=4mm,
+               path picture={\draw[white,line width=0.8pt]
+               (path picture bounding box.center) circle (1.1mm);}},
+  fl/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[start] (s) {};
+\node[act, below=of s] (plan) {Planification + mémoire};
+\node[act, below=of plan] (route) {Routage \& sélection (Algo.~\ref{algo:routing})};
+\node[act, below=of route] (par) {Analyses parallèles + RAG};
+\node[dec, below=of par] (d1) {$\delta > \delta_d$~?};
+\node[act, left=of d1] (debat) {Tour de débat / arbitrage\\(Algo.~\ref{algo:delib})};
+\node[act, below=1.2cm of d1] (cons) {Consensus pondéré (Algo.~\ref{algo:consensus})};
+\node[dec, below=of cons] (d2) {$c^\star \geq 0{,}65$~?};
+\node[act, left=of d2] (esc) {Escalade humaine};
+\node[act, below=1.2cm of d2] (risk) {Scoring de risque $\rho$};
+\node[act, below=of risk] (jour) {Decision Journal (SHA-256)};
+\node[stop, below=of jour] (e) {};
+\draw[fl] (s)--(plan); \draw[fl] (plan)--(route); \draw[fl] (route)--(par);
+\draw[fl] (par)--(d1);
+\draw[fl] (d1)-- node[above]{oui} (debat);
+\draw[fl] (debat) |- (par);
+\draw[fl] (d1)-- node[right]{non} (cons);
+\draw[fl] (cons)--(d2);
+\draw[fl] (d2)-- node[above]{non} (esc);
+\draw[fl] (esc) |- (jour);
+\draw[fl] (d2)-- node[right]{oui} (risk);
+\draw[fl] (risk)--(jour); \draw[fl] (jour)--(e);
+\end{tikzpicture}}
+\caption{Diagramme d'activité UML du pipeline décisionnel.}
+\label{fig:uml_act}
+\end{figure}
+
+
+% =====================================================================
+\section{Étude d'ablation}
+\label{sec:ablation}
+% =====================================================================
+
+\subsection{Protocole}
+
+Afin d'isoler la contribution marginale de chaque mécanisme et d'étayer
+empiriquement l'inégalité~\eqref{eq:domination}, cinq variantes de
+l'architecture sont évaluées sur le \emph{même} jeu de validation
+(Tableau~\ref{tab:env_eval}) et selon les mêmes métriques. Chaque variante
+désactive un composant par rapport à la suivante, ce qui permet d'attribuer le
+gain observé au composant retiré.
+
+\begin{description}
+  \item[$V_0$ — Single Master.] Un unique modèle (le meilleur agent isolé)
+        produit le verdict~; ni conseil, ni pondération, ni débat.
+  \item[$V_1$ — Conseil, vote simple.] Activation multi-experts mais agrégation
+        par majorité \emph{non} pondérée.
+  \item[$V_2$ — Conseil pondéré.] Ajout des poids $w_i^{(\theta)}$
+        (cf. \eqref{eq:nitzan})~; sans tour de débat.
+  \item[$V_3$ — + Délibération.] Ajout du tour de débat et de la résolution de
+        conflits (Algo.~\ref{algo:delib}).
+  \item[$V_4$ — Architecture complète.] $V_3$ augmentée du Trust Engine et de la
+        Learning Feedback Loop (SecureRAG Hub intégral).
+\end{description}
+
+\subsection{Résultats}
+
+\begin{table}[htbp]
+\centering
+\caption{Étude d'ablation~: contribution marginale de chaque mécanisme.
+Les valeurs ancres ($V_0$ et $V_4$) correspondent aux mesures rapportées au
+Tableau~\ref{tab:eval_global}~; les lignes intermédiaires sont à renseigner avec
+les mesures réelles de la campagne.}
+\label{tab:ablation}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Variante} & \textbf{F1 moy.} & \textbf{ECE} &
+\textbf{Taux FP} & \textbf{Escalade} & \textbf{Latence (s)} \\
+\midrule
+$V_0$ — Single Master        & 0{,}874 & 0{,}087 & ---   & ---   & --- \\
+$V_1$ — Vote simple          & ---     & ---     & ---   & ---   & --- \\
+$V_2$ — Conseil pondéré      & ---     & ---     & ---   & ---   & --- \\
+$V_3$ — + Délibération       & ---     & ---     & ---   & ---   & --- \\
+$V_4$ — Complète (ASC)       & \textbf{0{,}924} & \textbf{0{,}037} & --- & --- & --- \\
+\midrule
+\textbf{Gain $V_4 - V_0$}    & \textbf{+5{,}0 pts} & \textbf{$-$0{,}050} & --- & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Note méthodologique.} Les cellules marquées « --- » doivent être
+complétées par vos relevés expérimentaux~; elles ne sauraient être renseignées
+par des valeurs hypothétiques dans un travail académique. La lecture attendue du
+tableau est une \emph{croissance monotone} du F1 et une \emph{décroissance} de
+l'ECE de $V_0$ vers $V_4$, ce qui constituerait la validation empirique directe
+de l'inégalité~\eqref{eq:domination}.
+
+
+% =====================================================================
+%  RÉFÉRENCES COMPLÉMENTAIRES (à insérer dans thebibliography)
+% =====================================================================
+% \bibitem{shazeer2017moe}
+% N. Shazeer et al., ``Outrageously Large Neural Networks: The Sparsely-Gated
+% Mixture-of-Experts Layer,'' in \textit{Proc. ICLR}, 2017.
+%
+% \bibitem{jiang2024mixtral}
+% A.~Q. Jiang et al., ``Mixtral of Experts,'' \textit{arXiv:2401.04088}, 2024.
+%
+% \bibitem{liang2024encouraging}
+% T. Liang et al., ``Encouraging Divergent Thinking in LLMs through Multi-Agent
+% Debate,'' in \textit{Proc. EMNLP}, 2024.
+%
+% \bibitem{chan2023chateval}
+% C.-M. Chan et al., ``ChatEval: Towards Better LLM-based Evaluators through
+% Multi-Agent Debate,'' \textit{arXiv:2308.07201}, 2023.
+% =====================================================================
